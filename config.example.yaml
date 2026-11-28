@@ -41,6 +41,18 @@ session_days: 7
 # bootstrap_admin_password: "choose-a-strong-password"
 # Or run:  python run.py create-admin --username admin --password '...'
 
+# Process role: all (HTTP plus in-process background jobs, default), web
+# (HTTP only), or worker (background jobs only, no HTTP bind).
+role: all
+# Apply pending Alembic migrations on startup. The production Compose overlay
+# sets this to off and runs a one-shot migrate service first.
+auto_migrate: on
+
+# Attachment files. The only backend today is local. Relative directories
+# resolve from the app root.
+storage: local
+attachments_dir: data/attachments
+
 # Optional legacy / global API key. When set in open mode, every /api route except
 # /api/health requires  X-API-Key: <key>  or  Authorization: Bearer <key>.
 # In non-production users mode it is also accepted as an admin credential.

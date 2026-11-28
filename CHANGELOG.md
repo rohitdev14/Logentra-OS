@@ -2,10 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.8.1 – Migrations, process roles and storage
 
-- **Migrate command and process role.** Apply or check migrations with `python run.py migrate [--check]`, choose which processes serve HTTP and run background jobs, and let production Compose migrate before starting the app.
-- **Local attachment storage.** Configure the local directory shared by uploads, downloads, evidence verification and recovery. Existing attachment keys and file layout are preserved.
+Back up before upgrading. Production Compose now runs a one-shot `migrate` service before the app starts, and sets `LOGENTRA_AUTO_MIGRATE=off` on the app. If that service already exited successfully, re-run it before starting the upgraded app: `docker compose -f compose.yaml -f compose.production.yaml --profile postgres run --rm migrate`. Standalone installs and the base Compose setup still apply pending migrations on startup by default.
+
+- **Migrate command and process role.** `python run.py migrate` applies pending Alembic migrations; `python run.py migrate --check` prints the current and head revisions and exits 1 if an upgrade is needed. `LOGENTRA_ROLE` is `all` (default: HTTP and in-process background jobs), `web` (HTTP only), or `worker` (background jobs only, no HTTP). `LOGENTRA_AUTO_MIGRATE` defaults to `on`.
+- **Local attachment storage.** `LOGENTRA_STORAGE` is `local`. `LOGENTRA_ATTACHMENTS_DIR` defaults to `data/attachments`. Uploads, downloads, evidence verification and recovery share this directory. Existing attachment keys and on-disk layout are unchanged.
 
 ## 0.8.0 – Security and reading format
 
