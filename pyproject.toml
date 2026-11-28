@@ -35,6 +35,12 @@ dependencies = [
   "Pillow==13.0.0",
 ]
 
+[project.optional-dependencies]
+mcp = ["mcp==2.3.0"]
+
+[project.scripts]
+logentra-mcp = "logentra_mcp.__main__:main"
+
 [project.urls]
 Homepage = "https://github.com/rohitdev14/Logentra-OS"
 Documentation = "https://github.com/rohitdev14/Logentra-OS#readme"
@@ -44,7 +50,7 @@ Documentation = "https://github.com/rohitdev14/Logentra-OS#readme"
 py-modules = ["run"]
 
 [tool.setuptools.packages.find]
-include = ["logentra_server*", "logbook_server*"]
+include = ["logentra_server*", "logbook_server*", "logentra_mcp*"]
 
 [tool.setuptools.package-data]
 logentra_server = ["templates/*.html"]

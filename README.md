@@ -269,6 +269,9 @@ Demo tags such as P-101 and the “Northbrook Works” sample plant are fictiona
 
 Full setup, schema, and route list: **[docs/README.md](docs/README.md)**.  
 Grafana, Node-RED, a Python client, and an AI-agent prompt: **[docs/integrations.md](docs/integrations.md)**.  
+
+For Claude Desktop and Cursor, see the [read-only MCP bridge](docs/mcp.md).
+
 Copy-paste examples also live in [`examples/`](examples/), including a [sample backup](examples/sample-backup/logbook-backup.json) you can import to try Trends.  
 Desktop packaging notes (PyInstaller, Tauri sidecar, Docker): **[docs/packaging.md](docs/packaging.md)**.
 

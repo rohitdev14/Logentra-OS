@@ -156,6 +156,7 @@ def can_see_handover_notification(principal, handover, outgoing, incoming):
     return bool(
         incoming and principal.user_id and incoming.lead_user_id == principal.user_id
         or handover.escalated_to and principal.role_name == handover.escalated_to
+        and principal.user_role_name in {None, handover.escalated_to}
         or not incoming and principal.can("shifts.manage")
     )
 
@@ -193,12 +194,17 @@ def can_act_on_step(principal, step: DocumentApprovalStep) -> bool:
         return True
     if not principal.can("documents.approve"):
         return False
-    if principal.role_name == "admin" or principal.can("users.manage"):
+    if principal.can("users.manage") or (
+        principal.role_name == "admin" and principal.user_role_name in {None, "admin"}
+    ):
         return True
     if step.assignee_type == "user":
         return bool(principal.user_id and principal.user_id == step.user_id)
     if step.assignee_type == "role":
-        return (principal.role_name or "").lower() == (step.role_name or "").lower()
+        role = (step.role_name or "").lower()
+        return principal.role_name.lower() == role and (
+            principal.user_role_name in {None, "admin"} or principal.user_role_name.lower() == role
+        )
     return False
 
 
@@ -209,7 +215,10 @@ def is_waiting_on(principal, step: DocumentApprovalStep) -> bool:
     if step.assignee_type == "user":
         return bool(principal.user_id and principal.user_id == step.user_id)
     if step.assignee_type == "role":
-        return (principal.role_name or "").lower() == (step.role_name or "").lower()
+        role = (step.role_name or "").lower()
+        return principal.role_name.lower() == role and (
+            principal.user_role_name is None or principal.user_role_name.lower() == role
+        )
     return False
 
 

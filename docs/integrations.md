@@ -92,6 +92,8 @@ print(rows["count"], "points")
 
 ## AI agent calling the API
 
+For read-only access from an MCP-compatible AI app, use the [Logentra MCP bridge](mcp.md).
+
 Give the agent the OpenAPI document at `http://127.0.0.1:8787/openapi.json` (or this checklist) and a rule: **read first, write only with the user’s confirmation, never invent process limits**. A starter prompt is in `examples/ai_agent_prompt.md`.
 
 Useful tools for an agent:

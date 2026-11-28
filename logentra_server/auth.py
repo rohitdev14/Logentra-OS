@@ -125,6 +125,7 @@ class Principal:
     area_id: str | None = None
     api_key_id: str | None = None
     is_active: bool = True
+    user_role_name: str | None = None
 
     @property
     def actor(self) -> str:
@@ -189,7 +190,7 @@ def principal_from_user(user, role=None) -> Principal:
         username=user.username,
         user_id=user.id,
         role_name=role.name if role else "viewer",
-        role_id=user.role_id,
+        role_id=role.id if role else user.role_id,
         permissions=perms,
         site_id=user.site_id,
         area_id=user.area_id,
@@ -207,7 +208,7 @@ def authenticate(
     request_path: str = "",
 ) -> Principal:
     """Resolve the caller. `settings.auth_mode` is `open` (default) or `users`."""
-    from logentra_server.models import ApiKey, SessionToken, User
+    from logentra_server.models import ApiKey, Role, SessionToken, User
 
     raw = (x_api_key or "").strip() or parse_bearer(authorization) or ""
     mode = (getattr(settings, "auth_mode", "open") or "open").lower()
@@ -223,13 +224,20 @@ def authenticate(
             user = db.get(User, key_row.user_id) if key_row.user_id else None
             if user and not user.is_active:
                 raise HTTPException(status_code=401, detail="User is disabled")
-            key_row.last_used_at = utcnow_iso()
+            if key_row.user_id and not user:
+                raise HTTPException(401, "API key user is missing")
+            role = db.get(Role, key_row.role_id) if key_row.role_id else None
+            if key_row.role_id and role is None:
+                raise HTTPException(401, "API key role is missing")
             if user:
                 p = principal_from_user(user)
+                if role:
+                    narrowed = principal_from_user(user, role)
+                    narrowed.permissions &= p.permissions
+                    narrowed.user_role_name = p.role_name
+                    p = narrowed
             else:
                 # key bound only to a role
-                from logentra_server.models import Role
-                role = db.get(Role, key_row.role_id) if key_row.role_id else None
                 perms = _role_perms(role) if role else set()
                 p = Principal(
                     mode="api_key",
@@ -238,6 +246,7 @@ def authenticate(
                     role_id=key_row.role_id,
                     permissions=perms,
                 )
+            key_row.last_used_at = utcnow_iso()
             p.mode = "api_key"
             p.api_key_id = key_row.id
             return p

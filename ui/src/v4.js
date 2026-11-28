@@ -478,6 +478,7 @@
                 "<tr><td>" + esc(u.username) + "</td><td>" + esc(u.display_name) + "</td><td>" + esc(u.role || "") +
                 "</td><td>" + esc(u.site_id || "—") + "</td><td>" + (u.is_active ? "yes" : "no") +
                 "</td><td class='no-print'><button class='btn btn-sm' data-act='usr-key' data-id='" + esc(u.id) + "'>API key</button> " +
+                "<button class='btn btn-sm' data-act='usr-key-ro' data-id='" + esc(u.id) + "'>Read-only key</button> " +
                 "<button class='btn btn-sm' data-qr-user='" + esc(u.id) + "'>Phone sessions</button> " +
                 "<button class='btn btn-sm btn-danger' data-act='usr-del' data-id='" + esc(u.id) + "'>Delete</button></td></tr>"
               ).join("") || '<tr><td colspan="6"><p class="empty">No users in the directory. In single-user mode the app works without accounts.</p></td></tr>'}
@@ -532,7 +533,7 @@
 
   const V4_ACTS = new Set([
     "wo-new","wo-open","wo-page","wo-create","wo-save","wo-comment","wo-labour","wo-attach","wo-rules",
-    "wor-create","wor-toggle","wor-del","usr-create","usr-del","usr-key","role-create",
+    "wor-create","wor-toggle","wor-del","usr-create","usr-del","usr-key","usr-key-ro","role-create",
   ]);
 
   function handleAction(act, el, ev) {
@@ -664,8 +665,9 @@
         L.render();
         return true;
       }
-      if (act === "usr-key") {
-        const created = await api.createApiKey(el.dataset.id, { name: "UI key" });
+      if (act === "usr-key" || act === "usr-key-ro") {
+        const options = act === "usr-key-ro" ? { name: "MCP read-only key", role: "viewer" } : { name: "UI key" };
+        const created = await api.createApiKey(el.dataset.id, options);
         alert("API key (shown only once):\n\n" + created.key);
         return true;
       }

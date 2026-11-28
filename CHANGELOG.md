@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+- **Read-only MCP bridge.** The optional `mcp` extra installs SDK support for `logentra-mcp`, a local bridge with eight lookup tools.
+- API keys now honor their assigned role. A key can narrow its user's access and can never widen it.
+- API key creation accepts `role` or `role_id`. Key revocation is audited, and the Users page includes a **Read-only key** button.
+
 ## 0.8.1 – Migrations, process roles and storage
 
 Back up before upgrading. Production Compose now runs a one-shot `migrate` service before the app starts, and sets `LOGENTRA_AUTO_MIGRATE=off` on the app. If that service already exited successfully, re-run it before starting the upgraded app: `docker compose -f compose.yaml -f compose.production.yaml --profile postgres run --rm migrate`. Standalone installs and the base Compose setup still apply pending migrations on startup by default.

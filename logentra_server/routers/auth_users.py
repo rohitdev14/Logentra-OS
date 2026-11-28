@@ -235,8 +235,13 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         row = authz.require_object(db, principal, "role", rid, "manage")
         if row.built_in:
             raise HTTPException(400, "Built-in roles cannot be deleted")
+        row = db.get(Role, rid, with_for_update=True)
+        if row is None:
+            raise HTTPException(404, "Role not found")
         if db.query(User).filter(User.role_id == rid).count():
             raise HTTPException(400, "Role is still assigned to users")
+        # The role foreign key uses SET NULL, which would otherwise broaden a live key.
+        db.query(ApiKey).filter(ApiKey.role_id == rid, ApiKey.revoked == 0).update({ApiKey.revoked: 1})
         db.delete(row)
         service.audit(db, "delete", actor=principal.actor, user_id=principal.user_id, entity_type="role", entity_id=rid)
         db.commit()
@@ -359,11 +364,23 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         principal.require("users.manage")
         body = body or {}
         user = authz.require_object(db, principal, "user", uid_, "manage")
+        role_id, role_name = body.get("role_id"), body.get("role")
+        role = user.role
+        selector = role_id if role_id is not None else role_name
+        if selector is not None:
+            if not isinstance(selector, str) or not selector.strip():
+                raise HTTPException(400, "Role not found")
+            lookup = db.query(Role).with_for_update()
+            role = (lookup.filter_by(id=role_id) if role_id else lookup.filter_by(name=role_name)).one_or_none()
+            if role is None:
+                raise HTTPException(400, "Role not found")
+            if principal_from_user(user, role).permissions - principal_from_user(user).permissions:
+                raise HTTPException(400, "A key cannot have more access than its user")
         raw, key_hash, prefix = new_api_key()
         row = ApiKey(
             id=uid("key"),
             user_id=user.id,
-            role_id=body.get("role_id") or user.role_id,
+            role_id=role.id if role else None,
             name=body.get("name") or "API key",
             key_hash=key_hash,
             prefix=prefix,
@@ -372,20 +389,25 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
             revoked=0,
         )
         db.add(row)
-        service.audit(db, "create", actor=principal.actor, user_id=principal.user_id, entity_type="api_key", entity_id=row.id)
+        role_name = role.name if role else None
+        service.audit(db, "create", actor=principal.actor, user_id=principal.user_id,
+                      entity_type="api_key", entity_id=row.id,
+                      detail={"name": row.name, "role": role_name, "expires_at": row.expires_at})
         db.commit()
-        return {"id": row.id, "name": row.name, "prefix": prefix, "key": raw, "created_at": row.created_at, "expires_at": row.expires_at}
+        return {"id": row.id, "name": row.name, "role": role_name, "prefix": prefix, "key": raw,
+                "created_at": row.created_at, "expires_at": row.expires_at}
 
     @router.get("/api/users/{uid_}/api-keys", tags=["users"])
     def list_api_keys(uid_: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
         principal.require("users.manage")
-        rows = db.query(ApiKey).filter(ApiKey.user_id == uid_).order_by(ApiKey.created_at.desc()).all()
+        rows = (db.query(ApiKey, Role.name).outerjoin(Role, ApiKey.role_id == Role.id)
+                .filter(ApiKey.user_id == uid_).order_by(ApiKey.created_at.desc()).all())
         return [
             {
-                "id": k.id, "name": k.name, "prefix": k.prefix, "created_at": k.created_at,
+                "id": k.id, "name": k.name, "role": role_name, "prefix": k.prefix, "created_at": k.created_at,
                 "expires_at": k.expires_at, "last_used_at": k.last_used_at, "revoked": bool(k.revoked),
             }
-            for k in rows
+            for k, role_name in rows
         ]
 
     @router.delete("/api/users/{uid_}/api-keys/{kid}", tags=["users"])
@@ -395,6 +417,8 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         if not row or row.user_id != uid_:
             raise HTTPException(404, "API key not found")
         row.revoked = 1
+        service.audit(db, "revoke", actor=principal.actor, user_id=principal.user_id,
+                      entity_type="api_key", entity_id=kid)
         db.commit()
         return {"ok": True}
 
