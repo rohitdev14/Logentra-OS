@@ -2,11 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.8.2 – Read-only MCP server
 
-- **Read-only MCP bridge.** The optional `mcp` extra installs SDK support for `logentra-mcp`, a local bridge with eight lookup tools.
-- API keys now honor their assigned role. A key can narrow its user's access and can never widen it.
-- API key creation accepts `role` or `role_id`. Key revocation is audited, and the Users page includes a **Read-only key** button.
+Back up before upgrading. This release has no database migration. The MCP bridge is optional and is not installed in the server image.
+
+- **Read-only MCP bridge.** `logentra-mcp` is a local stdio bridge for MCP-compatible AI apps such as Claude Desktop and Cursor. Install it with the optional `mcp` extra (`pip install ".[mcp]"`). It has eight GET-only lookup tools: `search`, `list_equipment`, `get_equipment`, `get_readings`, `list_shift_log_entries`, `list_work_orders`, `get_work_order` and `list_documents`. Each is annotated read-only, paginated with a hard limit, and returns allowlisted fields only (no file paths or file contents). See `docs/mcp.md`.
+- **Read-only keys.** API key creation accepts `role` or `role_id`, and the Users page has a **Read-only key** button that issues a `viewer` key. A key's effective permissions are its role's permissions intersected with its user's, so a key can narrow its user's access and can never widen it. A key still inherits the user's site and area scope.
+- **Broad tokens are refused.** On startup the bridge checks the token's effective permissions and refuses any token beyond the built-in `viewer` set, including open mode and the legacy global key, unless `LOGENTRA_MCP_ALLOW_BROAD_TOKEN=1` is set (it then warns).
+- **TLS is always verified.** There is no skip-verify option. Set `LOGENTRA_CA_BUNDLE` to use a private CA.
+- **Key changes are audited.** Key revocation is now written to the audit log. Key creation records the key's name, role and expiry, never the key itself.
+- **Behaviour to know about.** A key keeps its own role, and its effective access can narrow when the owning user's role changes. For example, a technician's key stays at technician level even if the user is later promoted to admin, and drops to read-only if the user is made a viewer. Deleting a custom role revokes the keys tied to it.
 
 ## 0.8.1 – Migrations, process roles and storage
 

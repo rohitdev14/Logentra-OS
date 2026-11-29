@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 try:
     __version__ = version("logentra-os")
 except PackageNotFoundError:
-    __version__ = "0.8.1"
+    __version__ = "0.8.2"
 
 READ_PERMISSIONS = frozenset({
     "equipment.read", "records.read", "templates.read", "readings.read",
