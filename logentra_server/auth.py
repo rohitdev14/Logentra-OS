@@ -67,6 +67,7 @@ BUILTIN_ROLES: dict[str, tuple[str, tuple[str, ...]]] = {
     "supervisor": ("Operate a site: equipment, records, work orders, sign-off", _SUPER),
     "technician": ("Log readings, fill records, raise work orders", _TECH),
     "viewer": ("Read-only access", _READ),
+    "ingest": ("Write readings only (edge connectors and gateways)", ("readings.write",)),
 }
 
 PBKDF2_ITERATIONS = 600_000

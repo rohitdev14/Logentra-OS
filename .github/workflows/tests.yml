@@ -42,10 +42,10 @@ jobs:
           python -c 'import os, psycopg; dsn = os.environ["LOGENTRA_TEST_POSTGRES"].replace("+psycopg", ""); db = psycopg.connect(dsn, autocommit=True); db.execute("CREATE DATABASE logentra_restore")'
           pg_dump --version
       - name: Run complete test suite
-        run: python -m pytest -q --cov=logentra_server --cov=logentra_mcp --cov-report=term-missing --cov-report=xml --cov-fail-under=82
+        run: python -m pytest -q --cov=logentra_server --cov=logentra_mcp --cov=logentra_edge --cov-report=term-missing --cov-report=xml --cov-fail-under=82
       - name: Check Python and generated browser bundles
         run: |
-          ruff check --select F401,F821,F822,F823 logentra_server logentra_mcp scripts tests
+          ruff check --select F401,F821,F822,F823 logentra_server logentra_mcp logentra_edge scripts tests
           python ui/build.py
           git diff --exit-code -- ui/Logentra.html ui/Logbook.html ui/index.html
       - name: Upload coverage
@@ -62,7 +62,7 @@ jobs:
           python-version: "3.12"
       - run: |
           python -m venv resolved
-          resolved/bin/pip install -r requirements-postgres.txt -r requirements-mcp.txt
+          resolved/bin/pip install -r requirements-postgres.txt -r requirements-mcp.txt -r requirements-modbus.txt
           resolved/bin/pip freeze > resolved.txt
           pip install pip-audit==2.10.1
           pip-audit --no-deps --disable-pip -r resolved.txt
@@ -80,14 +80,14 @@ jobs:
       - name: Record Ruff baseline
         continue-on-error: true
         shell: bash
-        run: ruff check --select F,E9,B,S logentra_server logentra_mcp scripts 2>&1 | tee ruff-security.txt
+        run: ruff check --select F,E9,B,S logentra_server logentra_mcp logentra_edge scripts 2>&1 | tee ruff-security.txt
       - name: Upload Ruff baseline
         uses: actions/upload-artifact@v7
         with:
           name: ruff-security
           path: ruff-security.txt
       - name: Run Bandit
-        run: bandit -r logentra_server logbook_server logentra_mcp -ll
+        run: bandit -r logentra_server logbook_server logentra_mcp logentra_edge -ll
       - name: Scan for secrets
         if: ${{ !cancelled() }}
         uses: gitleaks/gitleaks-action@v3

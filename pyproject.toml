@@ -37,9 +37,11 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp==2.3.0"]
+modbus = ["pymodbus>=3.10,<4"]
 
 [project.scripts]
 logentra-mcp = "logentra_mcp.__main__:main"
+logentra-edge = "logentra_edge.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/rohitdev14/Logentra-OS"
@@ -50,7 +52,7 @@ Documentation = "https://github.com/rohitdev14/Logentra-OS#readme"
 py-modules = ["run"]
 
 [tool.setuptools.packages.find]
-include = ["logentra_server*", "logbook_server*", "logentra_mcp*"]
+include = ["logentra_server*", "logbook_server*", "logentra_mcp*", "logentra_edge*"]
 
 [tool.setuptools.package-data]
 logentra_server = ["templates/*.html"]

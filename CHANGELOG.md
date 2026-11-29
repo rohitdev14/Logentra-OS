@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+- **Modbus TCP edge connector (alpha).** Install the optional `modbus` extra for `logentra-edge`. It reads configured Modbus points and uses a SQLite store-and-forward buffer for idempotent pushes with `source: modbus`.
+- **Built-in `ingest` role.** Grants `readings.write` for dedicated service users and keys.
+- **MCP bridge TLS diagnostics.** Detects certificate verification failures in chained connection errors.
+
 ## 0.8.2 – Read-only MCP server
 
 Back up before upgrading. This release has no database migration. The MCP bridge is optional and is not installed in the server image.

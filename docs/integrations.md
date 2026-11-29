@@ -238,3 +238,5 @@ TOKEN=$(curl -s -X POST http://127.0.0.1:8787/api/auth/login \
   -d '{"username":"admin","password":"..."}' | python -c "import sys,json; print(json.load(sys.stdin)["token"])")
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/auth/me
 ```
+
+For read-only Modbus TCP polling and buffered delivery, see the [edge connector](edge.md).

@@ -28,7 +28,7 @@ class ReadingIn(BaseModel):
     time: str | None = None
     remarks: str | None = None
     entered_by: str | None = None
-    source: ReadingSource | None = Field("api", description="Origin of the reading. Modbus is reserved for the edge connector.")
+    source: ReadingSource | None = Field("api", description="Origin of the reading. The Modbus edge connector writes source: modbus.")
     entry_id: str | None = None
     unit: str | None = Field(None, description="Recorded unit. Omit to snapshot the equipment parameter's unit. No conversion is performed.")
     quality: ReadingQuality | None = Field(None, description="Defaults to good when omitted.")

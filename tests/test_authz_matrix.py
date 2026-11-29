@@ -281,7 +281,7 @@ def request_input(method, template, schema, ids, password):
 
 def expected_access(policy, actor, ids):
     if policy.kind == "public":
-        return policy.condition != "qr_login_page" or actor != "viewer"
+        return policy.condition != "qr_login_page" or actor not in {"viewer", "ingest"}
     if actor == "anonymous":
         return False
     role = "technician" if actor in {"scoped", "api_key"} else actor

@@ -103,3 +103,82 @@ def test_tls_error_is_sanitized():
         with pytest.raises(LogentraError, match="TLS verification failed") as failure:
             LogentraClient(config, http).get("/api/auth/me")
     assert TOKEN not in str(failure.value)
+
+
+@pytest.mark.parametrize("tls", [True, False])
+def test_tls_detection_walks_context_and_terminates_on_cycles(tls):
+    config = Config.from_env()
+
+    def transport(request):
+        if tls:
+            try:
+                raise ssl.SSLCertVerificationError(TOKEN)
+            except ssl.SSLError:
+                raise httpx.ConnectError(TOKEN)
+        outer, inner = httpx.ConnectError(TOKEN), OSError(TOKEN)
+        outer.__cause__ = inner
+        inner.__context__ = outer
+        raise outer
+
+    with httpx.Client(base_url=config.url, transport=httpx.MockTransport(transport)) as http:
+        message = "TLS verification failed" if tls else "Could not connect"
+        with pytest.raises(LogentraError, match=message) as failure:
+            LogentraClient(config, http).get("/api/auth/me")
+        assert TOKEN not in str(failure.value)
+
+
+def test_real_self_signed_tls_handshake(tmp_path, monkeypatch):
+    import ipaddress
+    import threading
+    from datetime import datetime, timedelta, timezone
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            payload = b'{"version":"test"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(timezone.utc)
+    certificate = (
+        x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key())
+        .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    pem = tmp_path / "server.pem"
+    pem.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    private = tmp_path / "server.key"
+    private.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption(),
+    ))
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(pem, private)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        try:
+            monkeypatch.setenv("LOGENTRA_URL", f"https://127.0.0.1:{server.server_port}")
+            with LogentraClient(Config.from_env()) as client:
+                with pytest.raises(LogentraError, match="TLS verification failed"):
+                    client.get("/api/health")
+            monkeypatch.setenv("LOGENTRA_CA_BUNDLE", str(pem))
+            with LogentraClient(Config.from_env()) as client:
+                assert client.get("/api/health") == {"version": "test"}
+        finally:
+            server.shutdown()
+            thread.join()

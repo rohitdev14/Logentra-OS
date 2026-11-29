@@ -6,7 +6,7 @@ New readings carry the following metadata. Existing clients may continue to send
 | --- | --- |
 | `unit` | The unit recorded at write time. Omitting it snapshots the equipment parameter's current unit. A supplied unit must match the configured unit when one is set. A mismatch returns 422. The server performs no unit conversion. |
 | `quality` | `good` (default), `uncertain`, `bad`, or `substituted`. |
-| `source` | `manual`, `qr`, `import`, `api`, `mqtt`, `modbus`, or `demo` (sample data). The `modbus` value is reserved for a future edge connector. Webhook ingest defaults to `api`. |
+| `source` | `manual`, `qr`, `import`, `api`, `mqtt`, `modbus`, or `demo` (sample data). The Modbus edge connector writes `source: modbus`. Webhook ingest defaults to `api`. |
 | `idempotency_key` | Optional client-generated text unique to one equipment item, up to 1024 UTF-8 bytes. Reuse the same key and payload for a retry. A new reading needs a new key. |
 
 Flat API reading rows expose these fields directly. Grouped log responses expose them in `readingMeta`, indexed by parameter key, alongside the existing numeric `readings` map. The server reading CSV preserves the original columns, including `source`, and appends `unit,quality,idempotency_key`. The browser fallback log CSV retains its existing `unit` column and appends `quality,source,idempotency_key`.

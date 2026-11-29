@@ -1,0 +1,29 @@
+edge_id: northbrook-edge-1          # [A-Za-z0-9_.-]{1,64}; used in idempotency keys and entered_by
+buffer:
+  path: ./logentra-edge.db          # local SQLite store-and-forward file
+  max_rows: 100000                  # hard bound
+  max_age_days: 7
+push:
+  batch_size: 100                   # 1..500
+  flush_interval_s: 5               # 1..60
+clock_skew_warn_s: 60
+devices:
+  - id: pump-house-plc              # unique, [A-Za-z0-9_.-]{1,64}
+    transport: tcp
+    host: 192.0.2.10
+    port: 502
+    unit_id: 1                      # 0..255 (the Modbus unit / device id)
+    timeout_s: 3                    # 0.5..30
+    request_gap_ms: 50              # 0..1000, pause between requests to this device
+    points:
+      - id: p101-flow               # unique within the file, [A-Za-z0-9_.-]{1,64}
+        tag: P-101                  # Logentra equipment tag (or `equipment_id`, exactly one of the two)
+        parameter: flow             # Logentra parameter key
+        unit: m³/h                  # optional; sent as-is; the server returns 422 if it differs from the configured unit
+        function: holding           # coil | discrete | holding | input  (Modbus functions 1, 2, 3, 4 only)
+        address: 100                # zero-based protocol address, 0..65535 (see docs: manuals often show 40101)
+        type: float32               # bool (coil/discrete only) | int16 | uint16 | int32 | uint32 | float32 | int64 | uint64 | float64
+        word_order: big             # big | little, multi-register types only
+        scale: 0.1                  # finite, default 1
+        offset: 0                   # finite, default 0
+        interval_s: 60              # 5..86400

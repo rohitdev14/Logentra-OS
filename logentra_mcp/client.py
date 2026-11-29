@@ -3,6 +3,7 @@
 import json
 import re
 import ssl
+from collections import deque
 from urllib.parse import quote, unquote
 
 import httpx
@@ -13,6 +14,20 @@ from .errors import LogentraError
 
 MAX_BODY = 2 * 1024 * 1024
 _KEY = re.compile(r"lbk_[A-Za-z0-9_-]+")
+
+
+def _is_tls_error(error):
+    pending = deque([(error, 0)])
+    seen = set()
+    while pending:
+        current, depth = pending.popleft()
+        if current is None or id(current) in seen or depth > 10:
+            continue
+        seen.add(id(current))
+        if isinstance(current, ssl.SSLError):
+            return True
+        pending.extend(((current.__cause__, depth + 1), (current.__context__, depth + 1)))
+    return False
 
 
 def path_segment(value: str, *, reserved: tuple[str, ...] = ()) -> str:
@@ -101,11 +116,8 @@ class LogentraClient:
         except httpx.TimeoutException:
             raise LogentraError("The request to Logentra timed out.") from None
         except (httpx.ConnectError, ssl.SSLError) as exc:
-            cause = exc
-            while cause is not None:
-                if isinstance(cause, ssl.SSLError):
-                    raise LogentraError("TLS verification failed when connecting to Logentra.") from None
-                cause = cause.__cause__
+            if _is_tls_error(exc):
+                raise LogentraError("TLS verification failed when connecting to Logentra.") from None
             raise LogentraError("Could not connect to Logentra.") from None
         except (httpx.HTTPError, httpx.InvalidURL):
             raise LogentraError("The HTTP request to Logentra failed.") from None
