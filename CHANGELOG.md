@@ -2,11 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.8.3 – Modbus edge connector (alpha)
 
-- **Modbus TCP edge connector (alpha).** Install the optional `modbus` extra for `logentra-edge`. It reads configured Modbus points and uses a SQLite store-and-forward buffer for idempotent pushes with `source: modbus`.
-- **Built-in `ingest` role.** Grants `readings.write` for dedicated service users and keys.
-- **MCP bridge TLS diagnostics.** Detects certificate verification failures in chained connection errors.
+Back up before upgrading. This release has no database migration. The edge connector is an alpha, optional client and is not installed in the server image. The built-in `ingest` role is added to existing databases at startup.
+
+- **Read-only Modbus TCP edge connector (alpha).** `logentra-edge` is a separate client process. Install it with the optional `modbus` extra (`pip install ".[modbus]"`). It polls the points in a YAML or JSON point map and pushes readings to Logentra over REST with `source: modbus`. It issues Modbus read function codes 1 to 4 only, and the code and tests enforce that. Subcommands: `validate` (offline), `check`, `run` and `status`. See `docs/edge.md` and `examples/edge/northbrook-point-map.yaml`.
+- **Built-in `ingest` role.** It grants `readings.write` only, for dedicated service users and API keys. Site and area scope still apply.
+- **Store-and-forward outbox.** Readings go into a bounded local SQLite buffer. Retries resend byte-identical payloads under a stable idempotency key, so a lost response cannot create a duplicate. Rows the server skips (for example an unknown equipment tag) are dead-lettered with their reason, and the newest 1,000 dead letters are kept. A point is suspended after five consecutive rejections. A 401, or a 403 where the key has lost `readings.write`, pauses delivery and keeps the data buffered.
+- **Broad tokens refused.** The edge refuses open mode, the legacy global key and any token with permissions beyond `readings.write`. `LOGENTRA_EDGE_ALLOW_BROAD_TOKEN=1` overrides this with a warning. TLS verification always stays on, and `LOGENTRA_CA_BUNDLE` supports a private CA.
+- **MCP TLS error message.** The MCP bridge now detects certificate verification failures anywhere in a chained connection error, so the TLS hint appears in more cases.
+
+Known limits of the alpha:
+
+- Modbus TCP only. RTU, ASCII, UDP and Modbus TLS are not supported.
+- The minimum point interval is 5 seconds.
+- Logentra is a logbook, not a historian. Every accepted reading is stored, so choose intervals accordingly.
+- A clock that moves backwards causes readings at or before the point's last queued time to be dropped as duplicates.
+- A non-JSON 4xx response from a proxy is retried and is not treated as a rejection.
+- The `modbus` extra shares the `logentra-os` distribution, so the edge host also installs the server's core dependencies.
+- The connector does not control equipment, and readings can be late or missing.
 
 ## 0.8.2 – Read-only MCP server
 
