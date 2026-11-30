@@ -1079,6 +1079,7 @@
     renderSoon._t = setTimeout(() => { renderSoon._t = 0; render(); }, 0);
   }
   function render() {
+    document.getElementById("demo-banner").hidden = !state.meta.demo;
     const root = document.getElementById("view");
     const v4 = window.LogbookV4;
     const views = {

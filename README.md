@@ -76,6 +76,14 @@ python run.py                     # opens http://127.0.0.1:8787/  — API docs a
 
 One command after install: `python run.py`. Use `--no-browser` in scripts or CI.
 
+**Try the fictional demo plant**
+
+```sh
+python run.py --demo
+```
+
+This opens Northbrook Works on a throwaway SQLite database and leaves `data/` untouched. The server runs in open mode on loopback and displays **Demo data — fictional**. Use `python run.py` to start your regular local database, which starts empty on a fresh installation.
+
 Default database: `data/logentra.db` (an existing `data/logbook.db` is still used if you have not set a URL). To use PostgreSQL:
 
 ```bash

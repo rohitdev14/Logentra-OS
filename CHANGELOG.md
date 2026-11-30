@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file.
 
 - **Project site.** A landing page is published with GitHub Pages from `site/`. It uses self-hosted fonts and makes no third-party requests.
 
+- **One-command fictional demo.** `python run.py --demo` auto-migrates a throwaway SQLite database and seeds Northbrook Works in open mode on loopback. It leaves `data/` and configured databases untouched. It refuses explicit database or attachments overrides, the production profile, users mode, the worker role, and non-loopback binds.
+- **Demo banner.** The app displays “Demo data — fictional” when the sample data is loaded.
+- **Edge clock warning.** The connector logs dropped duplicate and backwards timestamps at most once per minute and keeps counting them in `duplicate_total`.
+- **Edge proxy responses.** Non-JSON 4xx responses use the usual rejection and batch handling, including smaller batches on HTTP 413. HTTP 408 and 429 still retry.
+
 ## 0.8.3 – Modbus edge connector (alpha)
 
 Back up before upgrading. This release has no database migration. The edge connector is an alpha, optional client and is not installed in the server image. The built-in `ingest` role is added to existing databases at startup.

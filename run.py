@@ -132,20 +132,42 @@ def _run_worker(settings: Settings) -> None:
 
 
 def _serve() -> None:
-    settings = load_settings()
     parser = argparse.ArgumentParser(description=f"{PRODUCT_NAME} {RELEASE_LABEL} local server")
-    parser.add_argument("--host", default=settings.host)
-    parser.add_argument("--port", type=int, default=settings.port)
+    parser.add_argument("--host")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--demo", action="store_true", help="Serve a disposable fictional demo on loopback")
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser window")
     parser.add_argument("--reload", action="store_true", help="Auto-reload on code changes (dev)")
     args = parser.parse_args()
+    if args.demo:
+        from logentra_server.demo_mode import DemoModeError, demo_preferences, demo_session
+
+        try:
+            preferences = demo_preferences(args.host, args.port)
+        except ValueError as exc:
+            parser.error(str(exc))
+        try:
+            with demo_session(preferences) as settings:
+                _serve_http(settings, args, host=settings.host, port=settings.port)
+        except DemoModeError as exc:
+            parser.error(str(exc))
+        return
+
+    settings = load_settings()
     if settings.role == "worker":
         _run_worker(settings)
         return
 
-    settings.validate_bind(args.host)
+    host = settings.host if args.host is None else args.host
+    port = settings.port if args.port is None else args.port
+    _serve_http(settings, args, host=host, port=port)
+
+
+def _serve_http(settings: Settings, args: argparse.Namespace, *, host: str, port: int) -> None:
+    settings.validate_bind(host)
     workers = settings.workers or default_workers(settings)
-    if args.reload or workers > 1:
+    supervised = args.reload or workers > 1
+    if not settings.demo_mode and supervised:
         # The Uvicorn supervisor binds before starting its child processes.
         if settings.auto_migrate == "off":
             engine = make_engine(settings.sqlalchemy_url)
@@ -153,7 +175,7 @@ def _serve() -> None:
                 require_current_revision(engine)
             finally:
                 engine.dispose()
-    else:
+    elif not settings.demo_mode:
         from logentra_server.app import create_app
 
         app = create_app(settings)
@@ -161,21 +183,34 @@ def _serve() -> None:
     from logentra_server.config import env_value
     flag = env_value("LOGENTRA_OPEN_BROWSER", "LOGBOOK_OPEN_BROWSER", default="1")
     open_browser = settings.open_browser and not args.no_browser and flag.lower() not in ("0", "false", "no")
-    url = f"http://{args.host}:{args.port}/"
-    docs = f"http://{args.host}:{args.port}/docs"
+    url_host = f"[{host}]" if ":" in host else host
+    url = f"http://{url_host}:{port}/"
+    docs = f"{url}docs"
     print(f"{PRODUCT_NAME} {RELEASE_LABEL}  {url}")
     print(f"API docs       {docs}")
     backend = settings.database_url.split(":", 1)[0]
     print(f"Database       {backend}")
     print(f"Auth mode      {settings.auth_mode}")
+    if settings.demo_mode:
+        print(
+            f"Demo data — fictional | Northbrook Works sample plant | {url}\n"
+            "No login is required because this server is bound to loopback.\n"
+            f"Throwaway SQLite directory (deleted when the process exits): "
+            f"{settings.attachments_dir.parent}",
+            flush=True,
+        )
 
     if open_browser:
         threading.Timer(0.7, lambda: webbrowser.open(url)).start()
 
     import uvicorn
 
-    common = {"host": args.host, "port": args.port, "proxy_headers": False, "access_log": False, "timeout_keep_alive": 30}
-    if args.reload:
+    common = {"host": host, "port": port, "proxy_headers": False, "access_log": False, "timeout_keep_alive": 30}
+    if settings.demo_mode:
+        from logentra_server.demo_mode import serve_demo
+
+        serve_demo(settings, reload=args.reload, **common)
+    elif args.reload:
         uvicorn.run("logentra_server.app:create_app", factory=True, reload=True, **common)
     elif workers > 1:
         print(f"Workers        {workers}")

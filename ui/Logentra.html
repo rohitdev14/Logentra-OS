@@ -847,6 +847,17 @@ a { color: inherit; text-decoration: none; }
 /* ---------- live app: scrolling shell ---------- */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
 .topbar { flex: 0 0 auto; position: sticky; top: 0; z-index: 20; }
+.demo-banner {
+  position: sticky;
+  top: 54px;
+  z-index: 19;
+  padding: 5px 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
 main#view, .content {
   flex: 1;
   padding: 18px 24px 32px;
@@ -1244,6 +1255,7 @@ body.login-open .app { display: none; }
           <button type="button" id="logout-btn" class="btn btn-sm" hidden>Sign out</button>
         </div>
       </header>
+      <div id="demo-banner" class="demo-banner no-print" role="status" hidden>Demo data — fictional</div>
       <main id="view"></main>
     </div>
   </div>
@@ -2910,6 +2922,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     renderSoon._t = setTimeout(() => { renderSoon._t = 0; render(); }, 0);
   }
   function render() {
+    document.getElementById("demo-banner").hidden = !state.meta.demo;
     const root = document.getElementById("view");
     const v4 = window.LogbookV4;
     const views = {

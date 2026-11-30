@@ -205,6 +205,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "version": __version__,
             "product": PRODUCT_NAME,
             "backend": _backend_name(settings.database_url),
+            "demo": settings.demo_mode,
             "mqtt": bool(settings.mqtt.enabled),
             "auth": auth_label,
             "auth_mode": (settings.auth_mode or "open").lower(),

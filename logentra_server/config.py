@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from logentra_server.sitetime import INVALID_TIMEZONE
 
 ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DATABASE_URL = "sqlite:///data/logentra.db"
 DEFAULT_ATTACHMENTS_DIR = Path("data/attachments")
 DEFAULT_CONFIG = ROOT / "config.yaml"
 EXAMPLE_CONFIG = ROOT / "config.example.yaml"
@@ -65,7 +66,8 @@ class Settings(BaseModel):
     port: int = 8787
     open_browser: bool = True
     timezone: str = "UTC"
-    database_url: str = "sqlite:///data/logentra.db"
+    database_url: str = DEFAULT_DATABASE_URL
+    demo_mode: bool = False
     api_key: str = ""
     # open = single-user / standalone (no login). users = require login or a user-bound API key.
     auth_mode: Literal["open", "users"] = "open"
@@ -204,7 +206,7 @@ def _cast(kind: str, val: str) -> Any:
     return val
 
 
-def _from_env(data: dict[str, Any]) -> dict[str, Any]:
+def apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
     out = dict(data)
     for key, names, kind in _ENV_FIELDS:
         raw = env_value(*names)
@@ -227,7 +229,7 @@ def _from_env(data: dict[str, Any]) -> dict[str, Any]:
 
 def _maybe_legacy_sqlite(settings: Settings) -> Settings:
     """If the default Logentra SQLite path is unused, keep an existing data/logbook.db."""
-    if settings.database_url != "sqlite:///data/logentra.db":
+    if settings.database_url != DEFAULT_DATABASE_URL:
         return settings
     new = ROOT / "data" / "logentra.db"
     old = ROOT / "data" / "logbook.db"
@@ -236,9 +238,15 @@ def _maybe_legacy_sqlite(settings: Settings) -> Settings:
     return settings
 
 
-def load_settings(path: Path | None = None) -> Settings:
+def read_config(path: Path | None = None) -> dict[str, Any]:
     cfg_path = path or Path(env_value("LOGENTRA_CONFIG", "LOGBOOK_CONFIG", default=str(DEFAULT_CONFIG)))
     data: dict[str, Any] = {}
     if cfg_path.is_file():
         data = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    return _maybe_legacy_sqlite(Settings.model_validate(_from_env(data)))
+    return data
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    data = read_config(path)
+    data.pop("demo_mode", None)
+    return _maybe_legacy_sqlite(Settings.model_validate(apply_env_overrides(data)))
