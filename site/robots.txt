@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://rohitdev14.github.io/Logentra-OS/sitemap.xml

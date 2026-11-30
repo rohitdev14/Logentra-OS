@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://rohitdev14.github.io/Logentra-OS/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#E8EDEA">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0F1A1F">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:title" content="Logentra OS: free, self-hosted logbook for plant readings, rounds and work orders">
+<meta property="og:description" content="Replace the clipboard and keep the logbook. Logentra OS is a free, self-hosted logbook for readings, QR rounds, shift handovers and work orders.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rohitdev14.github.io/Logentra-OS/">
+<meta property="og:site_name" content="Logentra OS">
+<meta property="og:image" content="https://rohitdev14.github.io/Logentra-OS/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Logentra OS. Open-source shift logbook. Self-hosted, free, and for the plant floor.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Logentra OS: free, self-hosted logbook for plant readings, rounds and work orders">
+<meta name="twitter:description" content="Replace the clipboard and keep the logbook. Logentra OS is a free, self-hosted logbook for readings, QR rounds, shift handovers and work orders.">
+<meta name="twitter:image" content="https://rohitdev14.github.io/Logentra-OS/assets/social-preview.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logentra OS: free, self-hosted logbook for plant readings, rounds and work orders</title>
+<meta name="description" content="Replace the clipboard and keep the logbook. Logentra OS is a free, self-hosted logbook for readings, QR rounds, shift handovers and work orders.">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="top">
+    <a class="mark" href="#top">Logentra OS</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="hero">
+      <div>
+        <h1>Replace the clipboard. Keep the logbook.</h1>
+        <p class="lede">Logentra OS is a free, self-hosted logbook for readings, rounds, shift handovers and work orders. Scan a tag, enter a value, and anything out of range is flagged.</p>
+        <div class="actions">
+          <a class="btn primary" href="#install">Install Logentra</a>
+          <a class="btn ghost" href="https://github.com/rohitdev14/Logentra-OS">Star on GitHub</a>
+        </div>
+        <p class="fine">Open source under the MIT licence. Your data stays on your server.</p>
+        <p class="fine">Logentra is a logbook, not a safety system. Keep safety-critical alarms in your control system.</p>
+      </div>
+
+      <div>
+        <div class="sheet" role="group" aria-labelledby="sheet-title">
+          <div class="sheet-head"><b id="sheet-title">Pump P-101</b><span>Vibration, max 4.5 mm/s</span><span class="badge">Example data</span></div>
+          <table>
+            <caption class="sr-only">Recent P-101 vibration readings</caption>
+            <thead><tr><th scope="col">Time</th><th scope="col">mm/s</th><th scope="col">Status</th></tr></thead>
+            <tbody id="rows">
+              <tr><td>06:00</td><td>2.0</td><td class="state">OK</td></tr>
+              <tr><td>08:00</td><td>2.1</td><td class="state">OK</td></tr>
+              <tr><td>10:00</td><td>2.0</td><td class="state">OK</td></tr>
+              <tr><td>12:00</td><td>2.2</td><td class="state">OK</td></tr>
+            </tbody>
+          </table>
+          <noscript><p>The interactive example needs JavaScript.</p></noscript>
+          <div id="demo-controls" hidden>
+            <svg class="trend" id="trend" viewBox="0 0 320 96" role="img" aria-label="Latest vibration reading 2.2 mm/s. Limit 4.5 mm/s."></svg>
+            <div class="entry">
+              <div><label for="val">New reading (mm/s)</label><input id="val" aria-describedby="result" inputmode="decimal" value="2.1" autocomplete="off"></div>
+              <button class="btn primary" type="button" id="log">Log reading</button>
+            </div>
+            <p class="try">Try <button type="button" data-v="2.1">2.1</button> or <button type="button" data-v="6.2">6.2</button> to compare readings.</p>
+            <div class="result" id="result" role="status" aria-live="polite"></div>
+            <button class="reset" type="button" id="reset">Start over</button>
+          </div>
+        </div>
+        <p class="fine">Interactive example. Nothing is saved or sent anywhere.</p>
+        <figure class="app-example">
+          <img src="assets/app-example.png" width="1060" height="800" loading="lazy" decoding="async" alt="Logentra OS Trends page for pump P-101: a vibration line chart with two readings above the 4.5 mm/s limit marked in red, and a table of annotations below. Example data from the fictional Northbrook Works demo.">
+          <figcaption>Example data: the seeded, fictional Northbrook Works demo.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+  <section id="how" aria-labelledby="how-h">
+    <h2 id="how-h">How to log a round</h2>
+    <ol class="steps">
+      <li><span class="n">1</span><h3>Scan the tag</h3><p>Print a QR label for each machine. Scanning it opens a phone page for that asset. There is no app to install.</p></li>
+      <li><span class="n">2</span><h3>Enter the reading</h3><p>Two or three fields on one screen. Add a photo or a note when something looks wrong.</p></li>
+      <li><span class="n">3</span><h3>Let limits do the watching</h3><p>Readings outside min and max are flagged for follow-up. Turn on an auto-create rule and a work order can open for you.</p></li>
+      <li><span class="n">4</span><h3>Hand over the shift</h3><p>Write the shift log, link readings and work orders to it, and sign the handover.</p></li>
+    </ol>
+  </section>
+
+  <section id="features" aria-labelledby="feat-h">
+    <h2 id="feat-h">What you get today</h2>
+    <dl class="features">
+      <div><dt>Readings and trends</dt><dd>Min and max limits, annotations, and a list of out-of-range readings nobody has acknowledged yet.</dd></div>
+      <div><dt>Work orders</dt><dd>A Kanban board. Create orders by hand, or turn on a rule per equipment and parameter so an out-of-range reading can open one. Rules are off until you set them up.</dd></div>
+      <div><dt>Shift log and handover</dt><dd>One place for what happened, what is open and who takes over.</dd></div>
+      <div><dt>Records and approvals</dt><dd>Commissioning records, punch lists, sign-off, locked document versions and an audit trail.</dd></div>
+      <div><dt>Equipment register</dt><dd>Your own columns, plus roles and access by site and area.</dd></div>
+      <div><dt>Data in and out</dt><dd>Import CSV and Excel. Connect MQTT, webhooks and a REST API. Chart it in Grafana.</dd></div>
+      <div><dt>Read-only MCP bridge <a class="version" href="https://github.com/rohitdev14/Logentra-OS/releases/tag/v0.8.2">v0.8.2</a></dt><dd>Let an MCP-compatible AI app look things up: equipment, readings, shift logs, work orders and documents. Eight GET-only tools, run locally over stdio with a read-only key. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/mcp.md">MCP guide</a>.</dd></div>
+      <div><dt>Modbus TCP edge connector (alpha) <a class="version" href="https://github.com/rohitdev14/Logentra-OS/releases/tag/v0.8.3">v0.8.3</a></dt><dd>Poll Modbus TCP devices from an edge host and push readings over HTTPS, with a local buffer for outages. Read-only on the Modbus side. Alpha: TCP only, 5-second minimum interval. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/edge.md">edge connector guide</a>.</dd></div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="who-h">
+    <h2 id="who-h">Built for people without a big software budget</h2>
+    <div class="two">
+      <div>
+        <p>Small to medium plants that still run on spreadsheets and clipboards.</p>
+        <p>Vendors on site visits and freelance engineers who need a logbook they can bring along.</p>
+        <p>There are no per-user fees and no licence to police. Run it on a laptop, a server or the cloud.</p>
+      </div>
+      <div>
+        <p>It runs on SQLite by default, or PostgreSQL when you grow. Backup and restore are built in, and the audit trail is protected from edits.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="inst-h">
+    <h2 id="inst-h">Install it</h2>
+    <p>You need Docker. Then run:</p>
+    <div class="cmd">
+      <pre id="cmd" tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
+cd Logentra-OS
+docker compose up -d
+docker compose exec app python run.py create-admin --username admin</pre>
+      <button type="button" id="copy" hidden>Copy</button>
+    </div>
+    <p id="copy-status" role="status"></p>
+    <p class="fine">The first start builds the image, which takes a few minutes. Open <code>http://127.0.0.1:8787/</code> and sign in with the admin you just created. The app listens on this machine only; put an HTTPS reverse proxy in front of it to share it. See the <a href="https://github.com/rohitdev14/Logentra-OS#readme">README</a> for production setup, HTTPS and PostgreSQL.</p>
+  </section>
+
+  <section aria-labelledby="next-h">
+    <h2 id="next-h">What is coming</h2>
+    <ul class="next">
+      <li>Preventive-maintenance (PM) schedules</li>
+      <li>Email and chat notifications and daily digests</li>
+      <li>A Windows installer</li>
+    </ul>
+    <a class="btn ghost" href="https://github.com/rohitdev14/Logentra-OS">Follow progress on GitHub</a>
+  </section>
+
+  </main>
+
+  <footer>
+    <a href="https://github.com/rohitdev14/Logentra-OS">Source code</a>
+    <a href="https://github.com/rohitdev14/Logentra-OS/releases">Releases</a>
+    <a href="https://github.com/rohitdev14/Logentra-OS/issues">Report an issue</a>
+    <p>Logentra OS is free and open source under the MIT licence.</p>
+    <p class="font-credits">Fonts: <a href="assets/fonts/OFL-barlow.txt">Barlow</a>, <a href="assets/fonts/OFL-barlow-condensed.txt">Barlow Condensed</a> and <a href="assets/fonts/OFL-ibm-plex-mono.txt">IBM Plex Mono</a>, SIL Open Font License 1.1.</p>
+  </footer>
+</div>
+
+<script src="assets/demo.js" defer></script>
+</body>
+</html>

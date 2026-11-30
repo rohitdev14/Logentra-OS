@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+- **Project site.** A landing page is published with GitHub Pages from `site/`. It uses self-hosted fonts and makes no third-party requests.
+
 ## 0.8.3 – Modbus edge connector (alpha)
 
 Back up before upgrading. This release has no database migration. The edge connector is an alpha, optional client and is not installed in the server image. The built-in `ingest` role is added to existing databases at startup.

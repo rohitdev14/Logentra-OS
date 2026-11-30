@@ -1,5 +1,7 @@
 # Logentra OS
 
+[Project site](https://rohitdev14.github.io/Logentra-OS)
+
 [![Logentra OS](docs/assets/logentra-os-lockup-light.svg)](docs/assets/README.md)
 
 The logbook that stays yours.
@@ -119,6 +121,17 @@ Set `LOGENTRA_ROLE` when starting `python run.py` to choose what the process run
 Existing attachment keys resolve inside this directory with their existing subdirectories. When pointing the app at a different directory, preserve the attachment tree under that directory. The recovery CLI uses the configured directory unless you pass `--attachments`.
 
 `LOGENTRA_WORKERS` controls the number of Uvicorn processes for HTTP. With `LOGENTRA_ROLE=all` and more than one Uvicorn process, each process starts its own copy of the background jobs. Production Compose keeps the `all` role.
+
+### Docker (compose)
+
+```sh
+git clone https://github.com/rohitdev14/Logentra-OS.git
+cd Logentra-OS
+docker compose up -d
+docker compose exec app python run.py create-admin --username admin
+```
+
+The first start builds the image. The production profile requires login, so create the first admin with the `exec` command above. The app listens on this machine only. Open `http://127.0.0.1:8787/` and sign in with the admin you just created.
 
 ## Try the sample backup
 
