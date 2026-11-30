@@ -46,8 +46,9 @@
         <p class="lede">Logentra OS is a free, self-hosted logbook for readings, rounds, shift handovers and work orders. Scan a tag, enter a value, and anything out of range is flagged.</p>
         <div class="actions">
           <a class="btn primary" href="#install">Install Logentra</a>
-          <a class="btn ghost" href="https://github.com/rohitdev14/Logentra-OS">Star on GitHub</a>
+          <a id="star-link" class="btn ghost" href="https://github.com/rohitdev14/Logentra-OS">Star on GitHub</a>
         </div>
+        <p class="fine">If Logentra saves you time, a star helps other plants find it.</p>
         <p class="fine">Open source under the MIT licence. Your data stays on your server.</p>
         <p class="fine">Logentra is a logbook, not a safety system. Keep safety-critical alarms in your control system.</p>
       </div>
@@ -95,6 +96,20 @@
     </ol>
   </section>
 
+  <section aria-labelledby="devices-h">
+    <div class="two">
+      <div>
+        <h2 id="devices-h">Desktop and mobile</h2>
+        <p>Logentra runs in your browser on a desktop and works in your phone’s browser today.</p>
+        <p>Printed equipment QR tags open a phone page for floor readings, notes and photos. There is no app to install for QR quick entry.</p>
+      </div>
+      <figure class="app-example phone-example">
+        <img src="assets/app-phone-example.png" width="390" height="844" loading="lazy" decoding="async" alt="Logentra OS phone quick-entry page for pump P-101, with reading fields and a 4.5 mm/s vibration limit. Example data from the fictional Northbrook Works demo.">
+        <figcaption>Example data: QR quick entry on a phone, fictional Northbrook Works demo.</figcaption>
+      </figure>
+    </div>
+  </section>
+
   <section id="features" aria-labelledby="feat-h">
     <h2 id="feat-h">What you get today</h2>
     <dl class="features">
@@ -125,16 +140,65 @@
 
   <section id="install" aria-labelledby="inst-h">
     <h2 id="inst-h">Install it</h2>
-    <p>You need Docker. Then run:</p>
-    <div class="cmd">
-      <pre id="cmd" tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
+    <p>After installing the Python dependencies, try it in one command: <code>python run.py --demo</code> (fictional data; discarded when you stop, and <code>data/</code> is left untouched).</p>
+    <div id="install-tabs" class="install-tabs" hidden>
+      <button class="btn ghost" type="button" id="tab-windows" data-panel="install-windows">Windows</button>
+      <button class="btn ghost" type="button" id="tab-mac" data-panel="install-mac">Mac</button>
+      <button class="btn ghost" type="button" id="tab-linux" data-panel="install-linux">Linux</button>
+    </div>
+    <div id="install-windows" class="install-pane">
+      <h3>Windows</h3>
+      <p>You need Docker Desktop. Then run:</p>
+      <div class="cmd">
+        <pre tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
 cd Logentra-OS
 docker compose up -d
 docker compose exec app python run.py create-admin --username admin</pre>
-      <button type="button" id="copy" hidden>Copy</button>
+        <button type="button" hidden>Copy</button>
+      </div>
+      <p class="copy-status" role="status"></p>
+      <p class="fine">The first start builds the image, which takes a few minutes. Open <code>http://127.0.0.1:8787/</code> and sign in with the admin you just created. The app listens on this machine only; put an HTTPS reverse proxy in front of it to share it. See the <a href="https://github.com/rohitdev14/Logentra-OS#readme">README</a> for production setup, HTTPS and PostgreSQL.</p>
+      <p>One-click Windows installer: beta planned around mid-December 2026</p>
     </div>
-    <p id="copy-status" role="status"></p>
-    <p class="fine">The first start builds the image, which takes a few minutes. Open <code>http://127.0.0.1:8787/</code> and sign in with the admin you just created. The app listens on this machine only; put an HTTPS reverse proxy in front of it to share it. See the <a href="https://github.com/rohitdev14/Logentra-OS#readme">README</a> for production setup, HTTPS and PostgreSQL.</p>
+    <div id="install-mac" class="install-pane">
+      <h3>Mac</h3>
+      <p>You need Docker Desktop. Then run:</p>
+      <div class="cmd">
+        <pre tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
+cd Logentra-OS
+docker compose up -d
+docker compose exec app python run.py create-admin --username admin</pre>
+        <button type="button" hidden>Copy</button>
+      </div>
+      <p class="copy-status" role="status"></p>
+      <p class="fine">The first start builds the image, which takes a few minutes. Open <code>http://127.0.0.1:8787/</code> and sign in with the admin you just created. The app listens on this machine only; put an HTTPS reverse proxy in front of it to share it. See the <a href="https://github.com/rohitdev14/Logentra-OS#readme">README</a> for production setup, HTTPS and PostgreSQL.</p>
+    </div>
+    <div id="install-linux" class="install-pane">
+      <h3>Linux</h3>
+      <p>You need Docker Engine. Then run:</p>
+      <div class="cmd">
+        <pre tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
+cd Logentra-OS
+docker compose up -d
+docker compose exec app python run.py create-admin --username admin</pre>
+        <button type="button" hidden>Copy</button>
+      </div>
+      <p class="copy-status" role="status"></p>
+      <p class="fine">The first start builds the image, which takes a few minutes. Open <code>http://127.0.0.1:8787/</code> and sign in with the admin you just created. The app listens on this machine only; put an HTTPS reverse proxy in front of it to share it. See the <a href="https://github.com/rohitdev14/Logentra-OS#readme">README</a> for production setup, HTTPS and PostgreSQL.</p>
+      <h4>Optional Python install</h4>
+      <p>Python 3.11+ recommended.</p>
+      <div class="cmd">
+        <pre tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
+cd Logentra-OS
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python run.py</pre>
+        <button type="button" hidden>Copy</button>
+      </div>
+      <p class="copy-status" role="status"></p>
+      <p class="fine">Open <code>http://127.0.0.1:8787/</code>. The default open mode runs on this machine and requires no login.</p>
+    </div>
   </section>
 
   <section aria-labelledby="next-h">
@@ -143,6 +207,7 @@ docker compose exec app python run.py create-admin --username admin</pre>
       <li>Preventive-maintenance (PM) schedules</li>
       <li>Email and chat notifications and daily digests</li>
       <li>A Windows installer</li>
+      <li>Mobile app (installable from the browser), Q1 2027</li>
     </ul>
     <a class="btn ghost" href="https://github.com/rohitdev14/Logentra-OS">Follow progress on GitHub</a>
   </section>

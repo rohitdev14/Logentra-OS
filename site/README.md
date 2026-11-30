@@ -13,3 +13,8 @@ python scripts/capture_site_screenshot.py
 ```
 
 The script seeds the fictional demo into a temporary SQLite database and pins the demo date and browser clock to November 23, 2026. To check reproducibility, copy the generated PNG to a temporary location, run the script again, and compare the two files byte for byte. Pixel output can differ across operating systems and installed fonts, so regenerate the screenshot by hand. CI checks the committed site.
+
+Use the same setup to regenerate the phone screenshot with
+`python scripts/capture_site_phone_screenshot.py`. It opens a fresh P-101 QR
+quick-entry page at 390 × 844. Regenerate it by hand and compare two runs byte
+for byte. Pixels can differ across operating systems and installed fonts.

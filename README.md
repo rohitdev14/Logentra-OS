@@ -2,6 +2,8 @@
 
 [Project site](https://rohitdev14.github.io/Logentra-OS)
 
+If Logentra saves you time, a star helps other plants find it.
+
 [![Logentra OS](docs/assets/logentra-os-lockup-light.svg)](docs/assets/README.md)
 
 The logbook that stays yours.
@@ -140,6 +142,8 @@ docker compose exec app python run.py create-admin --username admin
 ```
 
 The first start builds the image. The production profile requires login, so create the first admin with the `exec` command above. The app listens on this machine only. Open `http://127.0.0.1:8787/` and sign in with the admin you just created.
+
+If Logentra saves you time, a star helps other plants find it.
 
 ## Try the sample backup
 

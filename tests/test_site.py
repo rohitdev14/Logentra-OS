@@ -11,7 +11,7 @@ import pytest
 import yaml
 from playwright.sync_api import expect, sync_playwright
 
-from scripts.check_site import SITE, check_css, check_html, check_site
+from scripts.check_site import DOCKER_COMMANDS, GITHUB, PHONE_IMAGE, SITE, STAR_ASK, check_css, check_html, check_site
 
 
 def test_site_source():
@@ -28,6 +28,9 @@ def test_site_source():
     ('<a href="https://github.com/rohitdev14/Logentra-OS-other">Link</a>', "Disallowed URL"),
     ('<img srcset="assets/app-example.png 1x, //cdn.example/img.png 2x">', "Disallowed URL"),
     ('<link href="missing.css">', "Missing target"),
+    ('<link rel="stylesheet" href="/Logentra-OS/assets/site.css">', "Expected a relative site URL"),
+    ('<a id="star-link" href="https://github.com/rohitdev14/Logentra-OS" target="_blank">Star</a>',
+     "Expected one star ask and a same-tab repository link"),
     ('<p id="dup">One</p><p id="dup">Two</p>', "Duplicate ID"),
 ])
 def test_invalid_html(source, message):
@@ -53,6 +56,13 @@ def test_site_assets():
     assert all(face.read_bytes().startswith(b"wOF2") for face in faces)
     assert all((SITE / name).is_file() for name in ("404.html", "robots.txt", "sitemap.xml"))
     assert (SITE / "assets/app-example.png").stat().st_size <= 150_000
+    phone = (SITE / PHONE_IMAGE).read_bytes()
+    assert phone.startswith(b"\x89PNG\r\n\x1a\n") and len(phone) <= 150_000
+    readme = (SITE.parent / "README.md").read_text()
+    before_quick_start, quick_start = readme.split("## Quick start", 1)
+    assert readme.count(STAR_ASK) == 2
+    assert STAR_ASK in before_quick_start
+    assert quick_start.split("## Try the sample backup", 1)[0].rstrip().endswith(STAR_ASK)
 
 
 def test_pages_workflow():
@@ -86,6 +96,15 @@ def site_origin(tmp_path: Path):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args):
             super().__init__(*args, directory=str(tmp_path))
+
+        def do_GET(self):
+            if self.path == "/Logentra-OS/foo/bar":
+                self.send_response(404)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write((SITE / "404.html").read_bytes())
+                return
+            super().do_GET()
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever)
@@ -138,11 +157,73 @@ def test_site_browser(site_origin):
         expect(result).to_contain_text("Enter a number between 0 and 10")
         page.get_by_role("button", name="Start over").click()
         expect(reading).to_have_value("2.1")
-        page.locator(".app-example img").scroll_into_view_if_needed()
-        assert page.locator(".app-example img").evaluate("img => img.decode().then(() => img.naturalWidth)")
+        star = page.get_by_role("link", name="Star on GitHub")
+        expect(star).to_have_attribute("href", GITHUB)
+        assert star.evaluate("a => !a.target && !a.onclick")
+        for image in page.locator(".app-example img").all():
+            image.scroll_into_view_if_needed()
+            assert image.evaluate("img => img.decode().then(() => img.naturalWidth)")
+
+        tabs = page.get_by_role("tablist")
+        windows = tabs.get_by_role("tab", name="Windows")
+        linux = tabs.get_by_role("tab", name="Linux")
+        expect(windows).to_have_attribute("aria-selected", "true")
+        expect(windows).to_have_attribute("aria-controls", "install-windows")
+        windows.focus()
+        page.keyboard.press("ArrowRight")
+        expect(tabs.get_by_role("tab", name="Mac")).to_be_focused()
+        page.keyboard.press("End")
+        expect(linux).to_be_focused()
+        expect(linux).to_have_attribute("aria-selected", "true")
+        expect(page.get_by_role("tabpanel", name="Linux")).to_be_visible()
+        expect(page.locator("#install-windows")).to_be_hidden()
+        assert linux.evaluate("tab => getComputedStyle(tab).outlineStyle") == "solid"
+        page.keyboard.press("Home")
+        expect(windows).to_be_focused()
+        page.keyboard.press("ArrowLeft")
+        expect(linux).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.locator("#install-linux pre").first).to_be_focused()
+
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        docker = page.locator("#install-linux .cmd").first
+        docker.get_by_role("button", name="Copy").click()
+        expect(page.locator("#install-linux .copy-status").first).to_have_text("Commands copied.")
+        assert page.evaluate("navigator.clipboard.readText()") == docker.locator("pre").text_content()
+
+        # An explicit denial exercises the selection and status fallback.
+        page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+            value: {writeText: () => Promise.reject(new Error('denied'))}
+        })""")
+        for block in page.locator("#install-linux .cmd").all():
+            block.get_by_role("button", name="Copy").click()
+            expect(block.locator("xpath=following-sibling::*[1]")).to_contain_text("Commands selected.")
+            assert page.evaluate("window.getSelection().toString()") == block.locator("pre").text_content()
         assert page.evaluate("document.documentElement.scrollWidth") <= 320
         assert requests and all(url.startswith(site_origin + "/Logentra-OS/") for url in requests)
         assert not failures
         assert not errors
         assert page.evaluate("window.cspViolations") == []
+        no_js = browser.new_page(java_script_enabled=False)
+        no_js.on("request", lambda request: requests.append(request.url))
+        no_js.goto(site_origin + "/Logentra-OS/")
+        panes = no_js.locator(".install-pane").all()
+        assert len(panes) == 3
+        previous_bottom = 0
+        for name, pane in zip(("Windows", "Mac", "Linux"), panes):
+            expect(pane.get_by_role("heading", name=name, exact=True)).to_be_visible()
+            box = pane.bounding_box()
+            assert box["y"] >= previous_bottom
+            previous_bottom = box["y"] + box["height"]
+            blocks = pane.locator("pre").all()
+            assert blocks[0].text_content().splitlines() == list(DOCKER_COMMANDS)
+            expect(pane.get_by_role("button", name="Copy")).to_have_count(0)
+        assert blocks[1].text_content().splitlines() == [
+            *DOCKER_COMMANDS[:2], "python3 -m venv venv", "source venv/bin/activate",
+            "pip install -r requirements.txt", "python run.py",
+        ]
+        with no_js.expect_response("**/Logentra-OS/assets/site.css") as stylesheet:
+            assert no_js.goto(site_origin + "/Logentra-OS/foo/bar").status == 404
+        assert stylesheet.value.status in (200, 304)
+        assert all(url.startswith(site_origin + "/Logentra-OS/") for url in requests)
         browser.close()

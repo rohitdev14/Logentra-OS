@@ -168,4 +168,12 @@ footer a{margin-right:16px}
 .font-credits a{margin-right:0}
 .cmd button{border-radius:0 6px 6px 0}
 .cmd :focus-visible{outline-color:var(--paper); outline-offset:-4px}
-#copy-status:empty{display:none}
+.copy-status:empty{display:none}
+.install-tabs:not([hidden]){display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px}
+.install-tabs [aria-selected=true]{background:var(--brand); color:var(--brand-ink)}
+.install-pane + .install-pane{margin-top:24px}
+.install-tabs:not([hidden]) ~ .install-pane{margin-top:0}
+.phone-example{margin-top:0}
+@media (max-width:600px){
+  .install-pane .cmd pre{white-space:pre-wrap; overflow-wrap:anywhere}
+}

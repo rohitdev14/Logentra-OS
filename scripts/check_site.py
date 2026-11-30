@@ -10,13 +10,25 @@ from urllib.parse import unquote, urlsplit
 SITE = Path(__file__).resolve().parents[1] / "site"
 PAGES = "https://rohitdev14.github.io/Logentra-OS"
 GITHUB = "https://github.com/rohitdev14/Logentra-OS"
+STAR_ASK = "If Logentra saves you time, a star helps other plants find it."
+PHONE_IMAGE = "assets/app-phone-example.png"
+DOCKER_COMMANDS = (
+    f"git clone {GITHUB}.git", "cd Logentra-OS", "docker compose up -d",
+    "docker compose exec app python run.py create-admin --username admin",
+)
+ROADMAP = (
+    "Preventive-maintenance (PM) schedules",
+    "Email and chat notifications and daily digests",
+    "A Windows installer",
+    "Mobile app (installable from the browser), Q1 2027",
+)
 CSP = (
     "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; "
     "script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
 )
 BLOCKED_HOSTS = re.compile(
     r"fonts\.googleapis|fonts\.gstatic|googleapis|gstatic|jsdelivr|unpkg|cdnjs|"
-    r"cloudflare|bootstrapcdn|analytics", re.I,
+    r"cloudflare|bootstrapcdn|analytics|api\.github\.com|shields\.io|buttons\.github\.io", re.I,
 )
 CLAIMS = re.compile(
     r"cannot be edited|immutable|tamper[- ]proof|\b(?:compliant|compliance|certified|"
@@ -78,11 +90,26 @@ class SiteHTML(HTMLParser):
         self.h1_count = 0
         self.has_lang = False
         self.has_csp = False
+        self.section = ""
+        self.install: list[str] = []
+        self.roadmap: list[list[str]] = []
+        self.in_roadmap_item = False
+        self.has_star_link = False
+        self.has_phone_image = False
 
     def handle_starttag(self, tag, pairs):
         attrs = {name: value or "" for name, value in pairs}
         if tag == "head":
             self.in_head = True
+        if tag == "section":
+            self.section = attrs.get("id") or attrs.get("aria-labelledby", "")
+        if tag == "li" and self.section == "next-h":
+            self.in_roadmap_item = True
+            self.roadmap.append([])
+        if attrs.get("id") == "star-link":
+            self.has_star_link = tag == "a" and attrs.get("href") == GITHUB and not attrs.get("target")
+        if tag == "img" and attrs.get("src") == PHONE_IMAGE:
+            self.has_phone_image = attrs.get("width") == "390" and bool(attrs.get("alt", "").strip())
         if tag == "html":
             self.has_lang = bool(attrs.get("lang", "").strip())
         if tag == "h1":
@@ -125,6 +152,9 @@ class SiteHTML(HTMLParser):
             if attr == "srcset":
                 urls = [candidate.split()[0] for candidate in attrs[attr].split(",") if candidate.strip()]
             for url in urls:
+                if (self.path == self.root / "404.html" and tag == "link" and attr == "href"
+                        and attrs.get("rel") == "stylesheet" and url == "/Logentra-OS/assets/site.css"):
+                    url = "assets/site.css"
                 self.problems.extend(check_url(url, self.path, self.root, allowed))
 
         if tag == "meta":
@@ -143,6 +173,10 @@ class SiteHTML(HTMLParser):
         self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
+        if tag == "section":
+            self.section = ""
+        if tag == "li":
+            self.in_roadmap_item = False
         if tag == "head":
             self.in_head = False
         if tag == self.raw_tag:
@@ -155,6 +189,10 @@ class SiteHTML(HTMLParser):
             self.metadata.add("title")
         if not self.in_head and not self.raw_tag:
             self.visible.append(data)
+            if self.section == "install":
+                self.install.append(data)
+            if self.in_roadmap_item:
+                self.roadmap[-1].append(data)
 
 
 def check_html(text: str, path: Path, root: Path) -> list[str]:
@@ -168,6 +206,17 @@ def check_html(text: str, path: Path, root: Path) -> list[str]:
         missing |= (REQUIRED_META | {"canonical"}) - parser.metadata
         if "Example data" not in visible:
             problems.append("Missing Example data label")
+        if visible.count(STAR_ASK) != 1 or not parser.has_star_link:
+            problems.append("Expected one star ask and a same-tab repository link")
+        if not parser.has_phone_image or "Example data: QR quick entry on a phone" not in visible:
+            problems.append("Missing labelled 390 px phone example")
+        if tuple(" ".join("".join(item).split()) for item in parser.roadmap) != ROADMAP:
+            problems.append("Unexpected roadmap items")
+        install = " ".join(" ".join(parser.install).split())
+        for text in ("Windows", "Mac", "Linux", " ".join(DOCKER_COMMANDS),
+                     "http://127.0.0.1:8787/", "python run.py --demo"):
+            if text not in install:
+                problems.append(f"Install section is missing {text}")
     if missing:
         problems.append("Missing head metadata: " + ", ".join(sorted(missing)))
     if not parser.has_csp:
@@ -219,6 +268,9 @@ def check_site(root: Path = SITE) -> list[str]:
     root = root.resolve()
     problems = [f"Missing {name}" for name in ("index.html", "404.html", "robots.txt", "sitemap.xml")
                 if not (root / name).is_file()]
+    phone = root / PHONE_IMAGE
+    if not phone.is_file() or phone.stat().st_size > 150_000:
+        problems.append("Missing phone screenshot or it exceeds 150 KB")
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue

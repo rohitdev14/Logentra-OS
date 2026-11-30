@@ -91,29 +91,60 @@
     render();
   });
 
-  const copy = document.getElementById('copy');
-  const commands = document.getElementById('cmd');
-  const copyStatus = document.getElementById('copy-status');
-  function selectCommands() {
-    commands.focus();
-    const selection = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(commands);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    copyStatus.textContent = 'Commands selected. Copy them using your browser or keyboard.';
+  const tablist = document.getElementById('install-tabs');
+  const tabs = Array.from(tablist.querySelectorAll('button'));
+  tablist.setAttribute('role', 'tablist');
+  tablist.setAttribute('aria-label', 'Install by operating system');
+  tabs.forEach(tab => {
+    const panel = document.getElementById(tab.dataset.panel);
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    tab.addEventListener('click', () => activateTab(tab));
+  });
+
+  function activateTab(active) {
+    tabs.forEach(tab => {
+      tab.tabIndex = tab === active ? 0 : -1;
+      tab.setAttribute('aria-selected', String(tab === active));
+      document.getElementById(tab.dataset.panel).hidden = tab !== active;
+    });
   }
-  copy.addEventListener('click', () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(commands.textContent).then(() => {
-        copyStatus.textContent = 'Commands copied.';
-      }, selectCommands);
-    } else {
-      selectCommands();
-    }
+
+  tablist.addEventListener('keydown', event => {
+    const current = tabs.indexOf(event.target);
+    const destinations = {ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: tabs.length - 1};
+    if (!Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    const next = tabs[(destinations[event.key] + tabs.length) % tabs.length];
+    activateTab(next);
+    next.focus();
+  });
+  activateTab(tabs[0]);
+  tablist.hidden = false;
+
+  document.querySelectorAll('.cmd').forEach(block => {
+    const copy = block.querySelector('button');
+    const commands = block.querySelector('pre');
+    const status = block.nextElementSibling;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(commands.textContent);
+        status.textContent = 'Commands copied.';
+      } catch {
+        commands.focus();
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(commands);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = 'Commands selected. Copy them using your browser or keyboard.';
+      }
+    });
+    copy.hidden = false;
   });
 
   render();
   document.getElementById('demo-controls').hidden = false;
-  copy.hidden = false;
 }());

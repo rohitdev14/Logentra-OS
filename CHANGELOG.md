@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file.
 - **Demo banner.** The app displays “Demo data — fictional” when the sample data is loaded.
 - **Edge clock warning.** The connector logs dropped duplicate and backwards timestamps at most once per minute and keeps counting them in `duplicate_total`.
 - **Edge proxy responses.** Non-JSON 4xx responses use the usual rejection and batch handling, including smaller batches on HTTP 413. HTTP 408 and 429 still retry.
+- **Project site polish.** The landing page adds a star ask, Windows / Mac / Linux install tabs, a phone screenshot of QR quick entry, and a coming item for a browser-installable mobile app in Q1 2027.
 
 ## 0.8.3 – Modbus edge connector (alpha)
 
