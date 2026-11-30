@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import os
 import signal
+import tempfile
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from logentra_server import config, demo
 from logentra_server.config import (
@@ -85,19 +85,32 @@ def seed_demo(settings: Settings) -> None:
 
 
 def _temporary_parent() -> Path:
-    # tempfile normally probes TMPDIR, TEMP and TMP before picking a directory.
-    # Skip paths inside live data before any probe or temporary write.
     live_data = (config.ROOT / "data").resolve()
-    candidates = [Path(value) for name in ("TMPDIR", "TEMP", "TMP") if (value := os.getenv(name))]
-    if os.name == "nt":
-        candidates.append(Path.home() / "AppData" / "Local" / "Temp")
+    overrides = {name: os.environ[name] for name in ("TMPDIR", "TEMP", "TMP") if name in os.environ}
+    cached = tempfile.tempdir
+
+    # gettempdir() probes candidate directories by writing a file. Check the
+    # overrides first so that even this probe stays out of live data.
+    unsafe_override = any(
+        value and Path(value).resolve().is_relative_to(live_data)
+        for value in overrides.values()
+    )
+    unsafe_cache = cached is not None and Path(os.fsdecode(cached)).resolve().is_relative_to(live_data)
+    if unsafe_override or unsafe_cache:
+        try:
+            for name in overrides:
+                del os.environ[name]
+            tempfile.tempdir = None
+            parent = Path(tempfile.gettempdir()).resolve()
+        finally:
+            os.environ.update(overrides)
+            tempfile.tempdir = cached
     else:
-        candidates.extend(Path(name) for name in ("/tmp", "/var/tmp", "/usr/tmp"))
-    for candidate in candidates:
-        parent = candidate.resolve()
-        if not parent.is_relative_to(live_data) and parent.is_dir() and os.access(parent, os.W_OK | os.X_OK):
-            return parent
-    raise DemoModeError("no writable temporary directory outside the app's data directory")
+        parent = Path(tempfile.gettempdir()).resolve()
+
+    if parent.is_relative_to(live_data) or not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
+        raise DemoModeError("no writable temporary directory outside the app's data directory")
+    return parent
 
 
 @contextmanager
@@ -109,7 +122,7 @@ def demo_session(preferences: Settings):
 
     previous = signal.signal(signal.SIGTERM, terminate)
     try:
-        with TemporaryDirectory(prefix="logentra-demo-", dir=_temporary_parent()) as temporary:
+        with tempfile.TemporaryDirectory(prefix="logentra-demo-", dir=_temporary_parent()) as temporary:
             settings = isolated_settings(preferences, Path(temporary))
             seed_demo(settings)
             yield settings

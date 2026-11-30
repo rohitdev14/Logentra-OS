@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,8 @@ def test_demo_database_and_attachments_are_isolated(config_path, monkeypatch, tm
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
         monkeypatch.setenv("TMPDIR", str(real_data))
+        monkeypatch.setattr(tempfile, "tempdir", None)
+        data_mtime = real_data.stat().st_mtime_ns
     timestamps = {path: path.stat().st_mtime_ns for path in canaries if path.exists()}
 
     config_path.write_text(
@@ -89,6 +92,9 @@ def test_demo_database_and_attachments_are_isolated(config_path, monkeypatch, tm
     assert not temporary.exists()
 
     if has_existing_data:
+        assert real_data.stat().st_mtime_ns == data_mtime
+        assert os.environ["TMPDIR"] == str(real_data)
+        assert tempfile.tempdir is None
         assert {path: path.stat().st_mtime_ns for path in canaries} == timestamps
         assert {path: path.read_bytes() for path in canaries} == canaries
     else:
@@ -119,7 +125,7 @@ def test_refuses_before_startup(config_path, monkeypatch, capsys, environment, f
     def unexpected(*args, **kwargs):
         pytest.fail("Demo opened storage before checking the configuration")
 
-    monkeypatch.setattr(demo_mode, "TemporaryDirectory", unexpected)
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", unexpected)
     monkeypatch.setattr(demo_mode, "seed_demo", unexpected)
     monkeypatch.setattr(sys, "argv", ["run.py", "--demo", *args])
     from run import main
