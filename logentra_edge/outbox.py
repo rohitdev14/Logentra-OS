@@ -38,14 +38,16 @@ def reading(edge_id, point, value, epoch_ms):
 
 
 class Outbox:
-    def __init__(self, config, *, readonly=False, now=time.time):
+    def __init__(self, config, *, readonly=False, now=time.time, monotonic=time.monotonic):
         path = config.buffer_path
         self._lock = Lock()
         self._now = now
+        self._monotonic = monotonic
         self._max_rows = config.max_rows
         self._max_age = config.max_age_days * 86400
         self._drop_warning_at = float("-inf")
         self._pending_drops = 0
+        self._duplicate_warning_at = float("-inf")
         if readonly:
             self._db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False)
             return
@@ -121,6 +123,13 @@ class Outbox:
             """, (f"{edge_id}:{point.id}", epoch_ms))
             if not result.rowcount:
                 self._increment(db, "duplicate_total")
+                now = self._monotonic()
+                if now - self._duplicate_warning_at >= 60:
+                    log.warning(
+                        "Dropped reading for point %s: timestamp was not newer than its last queued sample",
+                        point.id,
+                    )
+                    self._duplicate_warning_at = now
                 return
             db.execute("INSERT INTO outbox(point_id, idem_key, payload, created_at) VALUES (?, ?, ?, ?)",
                        (point.id, payload["idempotency_key"], wire, self._now()))

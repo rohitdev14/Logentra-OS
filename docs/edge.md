@@ -91,7 +91,9 @@ lose the most recent readings. During an outage, the connector keeps polling
 and retries stored payloads with backoff. The buffer drops the oldest
 readings past the row or age limit, and the drop counter survives restarts.
 The same sample key is reused on retries. If the clock moves backwards,
-samples at or before the point's last queued millisecond count as duplicates.
+samples at or before the point's last queued millisecond are dropped. The edge
+logs a warning at most once per minute and counts each dropped sample in
+`status().duplicate_total`.
 
 The newest 1,000 dead letters are retained. Five consecutive permanent
 rejections suspend a point until restart and appear in `status`. On a 401,
@@ -100,6 +102,11 @@ buffer. A 403 triggers a permission check. If the key still has
 `readings.write`, the denial is handled for the affected reading. If the key
 lost that permission, delivery pauses as for a 401. Device failures back off
 independently. Late polls skip missed intervals.
+
+A proxy's non-JSON 4xx response follows the same handling as a JSON response.
+A permanent rejection dead-letters a single reading or splits a larger batch
+to isolate the rejected reading. HTTP 413 halves the batch size. HTTP 408 and
+429 still retry.
 
 ## Deployment and OT safety
 

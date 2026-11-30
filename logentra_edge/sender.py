@@ -81,18 +81,18 @@ class Sender:
                 date = response.headers.get("date")
                 if 300 <= status < 400:
                     raise RetryLater("Logentra returned an unexpected redirect")
-                # Even a gateway-generated HTML response must halt on 401.
                 if status in {408, 429} or status >= 500:
                     raise RetryLater(f"Logentra returned HTTP {status}")
+                client_error = 400 <= status < 500
                 if response.headers.get("content-encoding", "identity").lower() != "identity":
-                    if status in {401, 403}:
+                    if client_error:
                         return status, {}
                     raise RetryLater("Logentra returned an unexpected content encoding")
                 body = bytearray()
                 for chunk in response.iter_bytes():
                     self._timeout()
                     if len(body) + len(chunk) > MAX_BODY:
-                        if status in {401, 403}:
+                        if client_error:
                             return status, {}
                         raise RetryLater("Logentra's response exceeds 2 MiB")
                     body.extend(chunk)
@@ -101,7 +101,7 @@ class Sender:
                     if not isinstance(data, dict):
                         raise ValueError
                 except (ValueError, RecursionError):
-                    if status in {401, 403}:
+                    if client_error:
                         return status, {}
                     raise RetryLater("Logentra returned an invalid JSON response") from None
         except httpx.TimeoutException:

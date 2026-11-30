@@ -91,8 +91,71 @@ def test_bisect_and_isolate_bad_row(delivery, code):
         assert worker.batch_size == 1
 
 
+@pytest.mark.parametrize("code", [400, 422])
+def test_non_json_single_rejection(delivery, code, caplog):
+    store, _, sender, add = delivery
+    add(1)
+    calls = []
+
+    def handle(request):
+        calls.append(request.url.path)
+        return httpx.Response(code, text="<h1>lbk_fixture rejected</h1>")
+
+    worker = sender(handle)
+    worker.flush()
+    worker.flush()
+    assert len(calls) == 1
+    assert store.status()["depth"] == 0
+    with store.transaction() as db:
+        assert db.execute("SELECT http_status, detail FROM dead").fetchall() == [
+            (code, "No details provided"),
+        ]
+    assert "lbk_fixture" not in caplog.text
+
+
+def test_non_json_413_reduces_batch(delivery):
+    store, _, sender, add = delivery
+    add(4)
+    sizes = []
+
+    def handle(request):
+        rows = json.loads(request.content)["readings"]
+        sizes.append(len(rows))
+        if len(rows) > 2:
+            return httpx.Response(413, text="Request too large")
+        return result(rows)
+
+    worker = sender(handle)
+    original_size = worker.batch_size
+    worker.flush()
+    assert sizes == [4, 2, 2]
+    assert worker.batch_size < original_size
+    assert store.status()["depth"] == store.status()["dead_letter_count"] == 0
+
+
+def test_duplicate_timestamp_warning_is_rate_limited(config, caplog):
+    clock = [0.0]
+    point = config.devices[0].points[0]
+    store = Outbox(config, monotonic=lambda: clock[0])
+    try:
+        for timestamp in (100, 100, 99, 98):
+            store.enqueue(config.edge_id, point, 1, timestamp)
+        assert store.status()["depth"] == 1
+        assert store.status()["duplicate_total"] == 3
+        message = "timestamp was not newer than its last queued sample"
+        assert caplog.text.count(message) == 1
+        clock[0] += 60
+        store.enqueue(config.edge_id, point, 1, 97)
+        assert caplog.text.count(message) == 2
+        assert store.status()["depth"] == 1
+        assert store.status()["duplicate_total"] == 4
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize("code", [401, 403])
-def test_rejected_credentials_are_retained(delivery, code, caplog):
+@pytest.mark.parametrize("html", [False, True])
+def test_rejected_credentials_are_retained(delivery, code, html, caplog):
     store, clock, sender, add = delivery
     add(3)
     calls = []
@@ -101,6 +164,8 @@ def test_rejected_credentials_are_retained(delivery, code, caplog):
         calls.append(request.url.path)
         if request.url.path == "/api/auth/me":
             return httpx.Response(200, json={"permissions": ["readings.read"]})
+        if html:
+            return httpx.Response(code, text="<h1>lbk_fixture authorization leaked</h1>")
         return httpx.Response(code, json={"detail": "lbk_fixture authorization leaked"})
 
     worker = sender(handle)
