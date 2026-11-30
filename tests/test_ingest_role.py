@@ -146,3 +146,27 @@ def test_scoped_ingest(users, admin):
     assert users.post("/api/readings", headers=scoped, json={
         **reading, "equipment_id": "eq_p101", "parameter": "unknown-edge-parameter",
     }).status_code == 403
+
+
+def test_sender_dead_letters_an_all_unknown_tag_batch(users, admin, config):
+    service = create_user(users, admin, username="northbrook-edge", role="ingest")
+    key = issue(users, admin, service, role="ingest")["key"]
+    store = Outbox(config)
+    try:
+        point = replace(config.devices[0].points[0], target="P-999")
+        store.enqueue(config.edge_id, point, 1.0, 1700000000000)
+        row, = store.due(1)
+        response = users.post("/api/readings/bulk", headers=_auth(key), json={"readings": [json.loads(row.payload)]})
+        assert response.status_code == 200
+        body = response.json()
+        assert "results" not in body
+        assert (body["added"], body["skipped"], body["skipped_items"][0]["reason"]) == (0, 1, "unknown_equipment")
+
+        Sender(connection(key), config, store, users).flush()
+
+        assert store.status()["depth"] == 0
+        assert store.status()["last_push_at"] is None
+        with store.transaction() as db:
+            assert db.execute("SELECT idem_key, reason FROM dead").fetchall() == [(row.idem_key, "unknown_equipment")]
+    finally:
+        store.close()

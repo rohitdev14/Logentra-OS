@@ -221,7 +221,7 @@ class Sender:
         status, data = self._request(BULK, body)
         self._classify_auth(status, data)
         if status == 200:
-            results = data.get("results")
+            results = data.get("results", [])
             if not isinstance(results, list):
                 raise RetryLater("Logentra returned invalid bulk results")
             keys = set()

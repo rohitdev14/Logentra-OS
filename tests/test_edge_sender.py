@@ -265,3 +265,61 @@ def test_restart_delivers_stored_payload(config):
         assert store.status()["depth"] == 0
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("count", [1, 3, 5])
+def test_all_skipped_bulk_without_results(delivery, count):
+    store, clock, sender, add = delivery
+    add(count)
+    calls = []
+
+    def handle(request):
+        calls.append(request.url.path)
+        payload = json.loads(request.content)
+        if request.url.path.endswith("/bulk"):
+            readings = payload["readings"]
+            if len(calls) > 1:
+                return result(readings)
+            return httpx.Response(200, json={
+                "added": 0, "skipped": len(readings),
+                "skipped_items": [{"reason": "unknown_equipment", "item": row} for row in readings],
+            })
+        return httpx.Response(400, json={"detail": {
+            "added": 0, "skipped": 1, "skipped_items": [{"reason": "unknown_equipment", "item": payload}],
+        }})
+
+    worker = sender(handle)
+    worker.flush()
+    assert calls == ["/api/readings/bulk", *(["/api/readings"] * count)]
+    status = store.status()
+    assert status["depth"] == 0
+    assert status["dead_letter_count"] == count
+    assert status["last_push_at"] is None
+    assert worker.suspended("p101-flow") == (count == 5)
+    with store.transaction() as db:
+        assert db.execute("SELECT reason FROM dead").fetchall() == [("unknown_equipment",)] * count
+
+    clock[0] += 0.1
+    add()
+    worker.flush()
+    assert calls[-1] == "/api/readings/bulk"
+    assert len(calls) == count + 2
+    assert store.status()["depth"] == 0
+    assert store.status()["last_push_at"] == clock[0]
+
+
+@pytest.mark.parametrize("results", [None, {}, "invalid"])
+def test_present_invalid_bulk_results_remain_retryable(delivery, results):
+    store, _, sender, add = delivery
+    add()
+    calls = []
+
+    def handle(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"results": results})
+
+    sender(handle).flush()
+    assert calls == ["/api/readings/bulk"]
+    assert store.status()["depth"] == 1
+    assert store.status()["dead_letter_count"] == 0
+    assert not store.due(1)
