@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 0.8.5 – Windows installer beta
+
+Back up before upgrading. This release has no database migration.
+
 - **Windows installer (beta).** An unsigned per-user installer runs Logentra on loopback and stores the SQLite database and attachments under `%LOCALAPPDATA%\Logentra`. The launcher backs up the database before pending migrations. Uninstall keeps data by default.
 
 ## 0.8.4 – Demo mode and landing page
