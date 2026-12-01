@@ -4,13 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-- **Project site.** A landing page is published with GitHub Pages from `site/`. It uses self-hosted fonts and makes no third-party requests.
+## 0.8.4 – Demo mode and landing page
+
+Back up before upgrading. This release has no database migration.
 
 - **One-command fictional demo.** `python run.py --demo` auto-migrates a throwaway SQLite database and seeds Northbrook Works in open mode on loopback. It leaves `data/` and configured databases untouched. It refuses explicit database or attachments overrides, the production profile, users mode, the worker role, and non-loopback binds.
 - **Demo banner.** The app displays “Demo data — fictional” when the sample data is loaded.
 - **Edge clock warning.** The connector logs dropped duplicate and backwards timestamps at most once per minute and keeps counting them in `duplicate_total`.
 - **Edge proxy responses.** Non-JSON 4xx responses use the usual rejection and batch handling, including smaller batches on HTTP 413. HTTP 408 and 429 still retry.
+- **Project site.** A landing page is published with GitHub Pages from `site/`. It uses self-hosted fonts and makes no third-party requests.
 - **Project site polish.** The landing page adds a star ask, Windows / Mac / Linux install tabs, a phone screenshot of QR quick entry, and a coming item for a browser-installable mobile app in Q1 2027.
+- **Dependency bump.** Alembic is updated from 1.16.5 to 1.20.1.
 
 ## 0.8.3 – Modbus edge connector (alpha)
 
