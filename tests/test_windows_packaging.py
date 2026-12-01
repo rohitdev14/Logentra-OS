@@ -30,7 +30,8 @@ def test_pyinstaller_spec_includes_runtime_assets():
     assert "COLLECT(" in spec and "exclude_binaries=True" in spec
     assert spec.count("upx=False") == 2
     for asset in ("alembic.ini", "migrations/env.py", "migrations/versions/*.py",
-                  "ui/static", "index.html", "Logentra.html", "Logbook.html"):
+                  "ui/static", "index.html", "Logentra.html", "Logbook.html",
+                  "logentra_server/templates/qr_phone.html"):
         assert asset in spec
     assert "APP_VERSION" in spec
 

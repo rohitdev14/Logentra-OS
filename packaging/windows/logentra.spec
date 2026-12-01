@@ -30,6 +30,7 @@ metadata = VSVersionInfo(
 datas = [(str(root / "ui" / name), "ui") for name in ("index.html", "Logentra.html", "Logbook.html")]
 datas += [
     (str(root / "ui/static"), "ui/static"),
+    (str(root / "logentra_server/templates/qr_phone.html"), "logentra_server/templates"),
     (str(root / "alembic.ini"), "."),
     (str(root / "migrations/env.py"), "migrations"),
     (str(root / "migrations/script.py.mako"), "migrations"),
@@ -53,7 +54,7 @@ analysis = Analysis(
 )
 pyz = PYZ(analysis.pure)
 exe = EXE(
-    pyz, analysis.scripts, [], exclude_binaries=True, name="Logentra", console=True, upx=False,
+    pyz, analysis.scripts, [("X utf8", None, "OPTION")], exclude_binaries=True, name="Logentra", console=True, upx=False,
     icon=str(root / "ui/static/favicon.ico"), version=metadata,
 )
 dist = COLLECT(exe, analysis.binaries, analysis.datas, name="Logentra", upx=False)
