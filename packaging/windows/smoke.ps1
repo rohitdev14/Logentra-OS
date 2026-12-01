@@ -81,7 +81,11 @@ function Assert-Equipment([string]$Url) {
 try {
     Install-Logentra 'install.log'
     $registration = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-        Where-Object { $_.DisplayName -eq 'Logentra OS' }
+        Where-Object { $_.DisplayName -like 'Logentra OS*' }
+    if (-not (Select-String -Path (Join-Path $logs 'install.log') `
+            -Pattern 'Administrative install mode: No' -SimpleMatch -Quiet)) {
+        throw 'Installer did not report per-user install mode.'
+    }
     if (-not $registration) { throw 'Missing per-user uninstall registration in HKCU.' }
 
     $normal = Start-Logentra 'normal'
