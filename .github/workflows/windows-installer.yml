@@ -59,13 +59,13 @@ jobs:
           choco install innosetup --version $env:INNO_VERSION --yes --no-progress --allow-downgrade
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          $installed = (Get-Item $iscc).VersionInfo.ProductVersion
-          Write-Host "ISCC $installed"
-          if ($installed -notmatch "^$([regex]::Escape($env:INNO_VERSION))(\.|$)") {
-            throw "Unexpected Inno Setup version: $installed."
-          }
-          & $iscc "/DAppVersion=$env:APP_VERSION" packaging/windows/logentra.iss
+          & $iscc "/DAppVersion=$env:APP_VERSION" packaging/windows/logentra.iss |
+            Tee-Object -Variable compilerOutput
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+          $expectedVersion = "Compiler engine version: Inno Setup $([regex]::Escape($env:INNO_VERSION))"
+          if (-not ($compilerOutput -match "$expectedVersion(\s|$)")) {
+            throw "The compiler did not report pinned Inno Setup $env:INNO_VERSION."
+          }
 
           $exe = Get-Item 'dist/installer/Logentra-OS-Setup-x64.exe'
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
