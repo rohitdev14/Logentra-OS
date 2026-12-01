@@ -35,6 +35,7 @@ datas += [
     (str(root / "migrations/env.py"), "migrations"),
     (str(root / "migrations/script.py.mako"), "migrations"),
     (str(root / "migrations/versions/*.py"), "migrations/versions"),
+    (str(root / "migrations/versions/*.sql"), "migrations/versions"),
 ]
 datas += collect_data_files("tzdata")
 hidden = ["sqlalchemy.dialects.sqlite", "sqlalchemy.dialects.sqlite.pysqlite", "tzdata"]

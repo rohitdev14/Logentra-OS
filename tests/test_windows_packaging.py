@@ -29,7 +29,7 @@ def test_pyinstaller_spec_includes_runtime_assets():
     spec = (WINDOWS / "logentra.spec").read_text()
     assert "COLLECT(" in spec and "exclude_binaries=True" in spec
     assert spec.count("upx=False") == 2
-    for asset in ("alembic.ini", "migrations/env.py", "migrations/versions/*.py",
+    for asset in ("alembic.ini", "migrations/env.py", "migrations/versions/*.py", "migrations/versions/*.sql",
                   "ui/static", "index.html", "Logentra.html", "Logbook.html",
                   "logentra_server/templates/qr_phone.html"):
         assert asset in spec
