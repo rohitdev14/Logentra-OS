@@ -148,7 +148,11 @@
     </div>
     <div id="install-windows" class="install-pane">
       <h3>Windows</h3>
-      <p>You need Docker Desktop. Then run:</p>
+      <h4>Windows installer (beta)</h4>
+      <p><a href="https://github.com/rohitdev14/Logentra-OS/releases/latest/download/Logentra-OS-Setup-x64.exe">Download the Windows x64 installer</a></p>
+      <p>The beta is unsigned. If SmartScreen appears, select <strong>More info</strong> → <strong>Run anyway</strong>.</p>
+      <p>No Python, Docker or admin rights needed. Opens at <code>http://127.0.0.1:8787/</code>.</p>
+      <h4>Or run it with Docker Desktop</h4>
       <div class="cmd">
         <pre tabindex="0">git clone https://github.com/rohitdev14/Logentra-OS.git
 cd Logentra-OS
@@ -158,7 +162,6 @@ docker compose exec app python run.py create-admin --username admin</pre>
       </div>
       <p class="copy-status" role="status"></p>
       <p class="fine">The first start builds the image, which takes a few minutes. Open <code>http://127.0.0.1:8787/</code> and sign in with the admin you just created. The app listens on this machine only; put an HTTPS reverse proxy in front of it to share it. See the <a href="https://github.com/rohitdev14/Logentra-OS#readme">README</a> for production setup, HTTPS and PostgreSQL.</p>
-      <p>One-click Windows installer: beta planned around mid-December 2026</p>
     </div>
     <div id="install-mac" class="install-pane">
       <h3>Mac</h3>
@@ -206,7 +209,7 @@ python run.py</pre>
     <ul class="next">
       <li>Preventive-maintenance (PM) schedules</li>
       <li>Email and chat notifications and daily digests</li>
-      <li>A Windows installer</li>
+      <li>A signed Windows installer</li>
       <li>Mobile app (installable from the browser), Q1 2027</li>
     </ul>
     <a class="btn ghost" href="https://github.com/rohitdev14/Logentra-OS">Follow progress on GitHub</a>

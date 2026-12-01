@@ -1,29 +1,32 @@
 # Packaging Logentra OS as a desktop app
 
-## 1. PyInstaller (recommended first installer)
+## 1. Windows per-user installer (beta)
 
-From the repository root, after `pip install pyinstaller`:
+PyInstaller builds a console app in `dist/Logentra` from
+`packaging/windows/logentra.spec`. The one-folder build keeps the executable and
+its bundled UI, migrations, and libraries together on disk. Inno Setup builds
+`dist/installer/Logentra-OS-Setup-x64.exe` using `packaging/windows/logentra.iss`.
+The launcher puts the database and attachments in `%LOCALAPPDATA%\Logentra`,
+separate from the app in `%LOCALAPPDATA%\Programs\Logentra`.
 
-```bash
-pyinstaller --noconfirm --clean --name LogentraOS \
-  --onefile \
-  --add-data "ui/Logentra.html:ui" \
-  --add-data "ui/index.html:ui" \
-  --add-data "ui/Logbook.html:ui" \
-  --add-data "docs/schema.sql:docs" \
-  --hidden-import uvicorn.logging \
-  --hidden-import uvicorn.protocols.http.auto \
-  --hidden-import uvicorn.protocols.websockets.auto \
-  --hidden-import sqlalchemy.dialects.sqlite \
-  --hidden-import sqlalchemy.dialects.postgresql \
-  run.py
+On a Windows x64 development machine with Python 3.12 and Inno Setup 6.7.1,
+run these commands in PowerShell from a clean checkout:
+
+```powershell
+py -3.12 -m pip install -r requirements.txt -r packaging/windows/requirements-build.txt
+py -3.12 ui/build.py
+py -3.12 -m PyInstaller --noconfirm --clean packaging/windows/logentra.spec
+$version = py -3.12 -c "from logentra_server.branding import APP_VERSION; print(APP_VERSION)"
+$iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+& $iscc "/DAppVersion=$version" packaging/windows/logentra.iss
+Get-FileHash dist/installer/Logentra-OS-Setup-x64.exe -Algorithm SHA256
 ```
 
-On Windows the `--add-data` separator is `;` instead of `:`.
-
-Then, in `run.py` / `config.py`, resolve `ROOT` with `sys._MEIPASS` when frozen and write `logentra.db` under a user-writable directory (for example `%APPDATA%/Logentra OS` or `~/Library/Application Support/Logentra OS`). A small NSIS, Inno Setup, or `cargo bundle`-style installer can drop the exe, a Start Menu shortcut, and the VC++ redistributable.
-
-Typical size: tens of megabytes. First start creates the SQLite file.
+Adjust `$iscc` if Inno Setup is installed elsewhere. The
+[Windows installer workflow](../.github/workflows/windows-installer.yml) builds
+and smoke-tests the installer on Windows. Pull requests produce a workflow
+artifact. A matching release tag, or dispatch with that tag, also attaches the
+installer and checksum to the existing release.
 
 ## 2. Tauri sidecar (nicer window)
 

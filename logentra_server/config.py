@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -140,7 +140,9 @@ class Settings(BaseModel):
         url = self.database_url
         if url.startswith("sqlite:///"):
             path = url[len("sqlite:///"):]
-            if path and not path.startswith("/") and not path.startswith(":"):
+            if path and not path.startswith(("/", ":")) and not (
+                PureWindowsPath(path).drive.endswith(":") and PureWindowsPath(path).is_absolute()
+            ):
                 abs_path = (ROOT / path).resolve()
                 abs_path.parent.mkdir(parents=True, exist_ok=True)
                 return "sqlite:///" + str(abs_path)

@@ -19,7 +19,7 @@ DOCKER_COMMANDS = (
 ROADMAP = (
     "Preventive-maintenance (PM) schedules",
     "Email and chat notifications and daily digests",
-    "A Windows installer",
+    "A signed Windows installer",
     "Mobile app (installable from the browser), Q1 2027",
 )
 CSP = (

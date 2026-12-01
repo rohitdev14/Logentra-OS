@@ -1,0 +1,115 @@
+name: Windows installer
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-installer.yml'
+      - 'logentra_server/desktop.py'
+      - 'logentra_server/config.py'
+      - 'run.py'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach to (optional)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+      INNO_VERSION: '6.7.1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Check the release version and generated UI
+        shell: pwsh
+        run: |
+          $version = python -c "from logentra_server.branding import APP_VERSION; print(APP_VERSION)"
+          if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'Cannot read APP_VERSION.' }
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") {
+            throw "Expected tag v$version for this checkout, got $env:RELEASE_TAG."
+          }
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          python ui/build.py
+          if ($LASTEXITCODE -ne 0) { throw 'UI build failed.' }
+          git diff --exit-code -- ui/Logentra.html ui/Logbook.html ui/index.html
+      - name: Build the one-folder app
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.txt -r packaging/windows/requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+          python -m PyInstaller --noconfirm --clean packaging/windows/logentra.spec
+      - name: Compile installer and create checksum
+        shell: pwsh
+        run: |
+          choco install innosetup --version $env:INNO_VERSION --yes --no-progress --allow-downgrade
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          $installed = (Get-Item $iscc).VersionInfo.ProductVersion
+          Write-Host "ISCC $installed"
+          if ($installed -notmatch "^$([regex]::Escape($env:INNO_VERSION))(\.|$)") {
+            throw "Unexpected Inno Setup version: $installed."
+          }
+          & $iscc "/DAppVersion=$env:APP_VERSION" packaging/windows/logentra.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+
+          $exe = Get-Item 'dist/installer/Logentra-OS-Setup-x64.exe'
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($exe.Name)" | Set-Content "$($exe.FullName).sha256" -Encoding ascii
+          $folderBytes = (Get-ChildItem 'dist/Logentra' -Recurse -File | Measure-Object Length -Sum).Sum
+          "One-folder build: $folderBytes bytes" >> $env:GITHUB_STEP_SUMMARY
+          "Installer: $($exe.Length) bytes" >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "One-folder build: $folderBytes bytes"
+          Write-Host "Installer: $($exe.Length) bytes"
+      - name: Smoke-test the per-user installer
+        shell: pwsh
+        run: |
+          packaging/windows/smoke.ps1 -Installer dist/installer/Logentra-OS-Setup-x64.exe -Version $env:APP_VERSION
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logentra-windows-installer
+          path: |
+            dist/installer/Logentra-OS-Setup-x64.exe
+            dist/installer/Logentra-OS-Setup-x64.exe.sha256
+          if-no-files-found: error
+
+  attach:
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: logentra-windows-installer
+      - name: Wait for the release and attach the Windows installer
+        shell: bash
+        run: |
+          deadline=$((SECONDS + 1800))
+          until gh release view -- "$RELEASE_TAG" >/dev/null 2>&1; do
+            if (( SECONDS >= deadline )); then
+              echo "::error::Release $RELEASE_TAG was not found after 30 minutes."
+              exit 1
+            fi
+            sleep 15
+          done
+          gh release upload --clobber -- "$RELEASE_TAG" Logentra-OS-Setup-x64.exe Logentra-OS-Setup-x64.exe.sha256

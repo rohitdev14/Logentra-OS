@@ -63,6 +63,16 @@ It runs on your machine. There is no hosted account.
 
 [QR phone entry](docs/v0.7/images/qr-phone-entry.png) · [Print QR tags](docs/v0.7/images/qr-print-tags.png) · [Outgoing shift log](docs/v0.7/images/handover-outgoing.png) · [Incoming handover](docs/v0.7/images/handover-incoming.png)
 
+## Windows installer (beta)
+
+[Download Logentra OS Setup for Windows x64](https://github.com/rohitdev14/Logentra-OS/releases/latest/download/Logentra-OS-Setup-x64.exe) · [SHA-256 checksum](https://github.com/rohitdev14/Logentra-OS/releases/latest/download/Logentra-OS-Setup-x64.exe.sha256)
+
+After checking the download against the checksum, run the installer. The beta is unsigned, so Windows SmartScreen may say **Windows protected your PC**. Select **More info** → **Run anyway**. Installation is per user and needs no admin rights, Python, or Docker.
+
+Start **Logentra OS** from the Start menu. It opens in your browser, normally at `http://127.0.0.1:8787/`. If the default port is busy, the console shows the selected port. The app runs in open mode on loopback and uses SQLite. Use the Docker or Python setup for PostgreSQL. To stop it, press Ctrl+C or close its console window.
+
+Your database and attachments live in `%LOCALAPPDATA%\Logentra`. The **Logentra OS demo (fictional data)** shortcut opens a separate sample database that is discarded on exit. To upgrade, run the newer installer. The app keeps your data and backs up the SQLite database before pending migrations on startup. Uninstall keeps your data unless you choose to delete it.
+
 ## Quick start
 
 Python 3.11+ recommended.
