@@ -1,0 +1,31 @@
+.guide-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  margin-block: 2rem 4rem;
+}
+.guide-content { max-width: 48rem; line-height: 1.55; }
+.guide-content h1 { margin: 0 0 1rem; font-size: clamp(2.25rem, 6vw, 3.5rem); }
+.guide-content h2 { margin: 2rem 0 .65rem; font-size: 1.9rem; }
+.guide-content h3 { margin: 1.5rem 0 .5rem; font-size: 1.35rem; }
+.guide-content ol, .guide-content ul, .guide-nav ul { padding-inline-start: 1.5rem; }
+.guide-content li, .guide-nav li { margin-block: .35rem; }
+.guide-nav h2 { font-size: 1.35rem; }
+.guide-nav a[aria-current="page"] { font-weight: 700; }
+.guide-content a, .guide-nav a { text-underline-offset: .15em; }
+.guide-content figure { margin: 1.25rem 0 1.75rem; }
+.guide-content img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
+.guide-content figcaption { margin-top: .4rem; font-size: .95rem; }
+.guide-content pre, .guide-content blockquote {
+  margin: 1rem 0;
+  padding: .75rem 1rem;
+  border-inline-start: 2px solid var(--line);
+  white-space: pre-wrap;
+}
+.guide-content blockquote p { margin: 0; }
+.guide-content code { overflow-wrap: anywhere; }
+.guide-table { max-width: 100%; overflow-x: auto; }
+.guide-table th, .guide-table td { padding: .5rem; vertical-align: top; text-align: left; }
+@media (max-width: 720px) {
+  .guide-layout { grid-template-columns: minmax(0, 1fr); }
+}

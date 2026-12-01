@@ -21,6 +21,10 @@ Built first for small and medium plants, and for the vendors and engineers who s
 
 It runs on your machine. There is no hosted account.
 
+## User guide
+
+Follow the [guide on GitHub](docs/guide/README.md) or [read it on the project site](https://rohitdev14.github.io/Logentra-OS/guide/).
+
 ## Mission & Objectives
 
 **Mission:** Stop losing plant knowledge to shift changes and spreadsheets. One open database, built for the people on the floor.
@@ -32,7 +36,7 @@ It runs on your machine. There is no hosted account.
 4. Open the data to AI: vector search across logs, handovers and commissioning records, plus exports and an API for analytics tools (planned).
 5. Build a community around Logentra OS: answer questions, help plants get set up, and keep improving it based on what users actually need.
 
-![Dashboard](docs/images/dashboard-light.png)
+![Dashboard](docs/guide/images/01-dashboard.png)
 
 ![Dashboard (dark)](docs/images/dashboard-dark.png)
 
@@ -55,13 +59,13 @@ It runs on your machine. There is no hosted account.
 - **Optional starter packs** (generic plant equipment, plus a generic semiconductor-utilities pack) — not loaded unless you choose them
 - **v0.2 offline app** included at [`standalone/Logbook.html`](standalone/Logbook.html) for a no-server, browser-only workflow; a v0.2 JSON backup can be imported into the database-backed app
 
-![Trends](docs/images/trends-light.png)
+![Trends](docs/guide/images/03-trends.png)
 
-![Work orders](docs/images/work-orders-light.png)
+![Work orders](docs/guide/images/06-board.png)
 
-![Approvals](docs/images/approvals-light.png)
+![Approvals](docs/guide/images/08-approvals.png)
 
-[QR phone entry](docs/v0.7/images/qr-phone-entry.png) · [Print QR tags](docs/v0.7/images/qr-print-tags.png) · [Outgoing shift log](docs/v0.7/images/handover-outgoing.png) · [Incoming handover](docs/v0.7/images/handover-incoming.png)
+[QR phone entry](docs/guide/images/04-phone-entry.png) · [Print QR tags](docs/guide/images/04-print-tags.png) · [Outgoing shift log](docs/guide/images/05-sign-off.png) · [Incoming handover](docs/guide/images/05-handover-review.png)
 
 ## Windows installer (beta)
 
@@ -296,9 +300,9 @@ curl -s http://127.0.0.1:8787/api/documents/queue
 curl -s -X POST http://127.0.0.1:8787/api/documents/DOC_ID/approve -H 'Content-Type: application/json' -d '{"comment":"Limits checked"}'
 ```
 
-![Login](docs/images/login.png)
+![Login](docs/guide/images/01-login.png)
 
-![Users and roles](docs/images/users.png)
+![Users and roles](docs/guide/images/02-users.png)
 
 Demo tags such as P-101 and the “Northbrook Works” sample plant are fictional.
 

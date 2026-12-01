@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Getting started in the Logentra OS user guide.">
+<title>Getting started | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="getting-started">Getting started</h1>
+<p>Install Logentra OS, open it for the first time and learn where to go for your daily work.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>Any role can take the tour. If you use a shared installation, your admin gives you the address and a user account.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Choose the Windows installer for a single Windows PC, Docker for a local install with logins, or Python to run from source. For a shared server or phone entry, ask the admin to set up <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">users mode over HTTPS</a> with <code>LOGENTRA_PUBLIC_HOST</code> set to the address users open.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="install-on-windows">Install on Windows</h3>
+<ol>
+<li>Download <code>Logentra-OS-Setup-x64.exe</code> and its <code>.sha256</code> file from the <a href="https://github.com/rohitdev14/Logentra-OS/releases/latest">latest release</a>.</li>
+<li>Check the installer against the downloaded checksum, then run it. The beta installs for your Windows user without admin rights.</li>
+<li>If Windows shows <strong>Windows protected your PC</strong>, select <strong>More info</strong>.</li>
+<li>Select <strong>Run anyway</strong>.</li>
+<li>Open <strong>Logentra OS</strong> from the Start menu. Your browser opens the address the console prints, normally <code>http://127.0.0.1:8787/</code>. The launcher tries ports 8787–8796 for the regular app and 8797–8806 for the demo.</li>
+<li>Press Ctrl+C or close the console to stop Logentra.</li>
+</ol>
+<p>Data is in <code>%LOCALAPPDATA%\Logentra</code>. The uninstaller keeps it unless you answer Yes when asked to remove it.</p>
+<h3 id="install-with-docker">Install with Docker</h3>
+<ol>
+<li>Start Docker on Windows, Mac or Linux.</li>
+<li>Run these commands in a terminal.</li>
+</ol>
+<pre><code>git clone https://github.com/rohitdev14/Logentra-OS.git
+cd Logentra-OS
+docker compose up -d
+docker compose exec app python run.py create-admin --username admin</code></pre>
+<ol start="3">
+<li>Set a password when prompted.</li>
+<li>Open loopback address <code>http://127.0.0.1:8787/</code> on this machine and sign in.</li>
+</ol>
+<h3 id="run-with-python">Run with Python</h3>
+<ol>
+<li>Download or clone the repository.</li>
+<li>Open a terminal in the repository, create and activate a Python virtual environment, then install <code>requirements.txt</code>.</li>
+</ol>
+<pre><code>python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt</code></pre>
+<p>On Windows PowerShell, activate with <code>.venv\Scripts\Activate.ps1</code>.</p>
+<ol start="3">
+<li>Run <code>python run.py</code> for open mode. The default database is <code>data/logentra.db</code>, and you open <code>http://127.0.0.1:8787/</code> on the same computer.</li>
+<li>To use logins, set <code>LOGENTRA_AUTH_MODE=users</code> in your environment.</li>
+<li>Run <code>python run.py create-admin --username admin</code> to create the first account.</li>
+<li>Run <code>python run.py</code> again with the same users-mode setting.</li>
+</ol>
+<h3 id="open-the-demo">Open the demo</h3>
+<ol>
+<li>In Windows, open <strong>Logentra OS demo (fictional data)</strong> from the Start menu. In Python, use <code>python run.py --demo</code> with the default local configuration.</li>
+<li>Check for <strong>Demo data — fictional</strong>. This session uses a separate database that is discarded when you stop it.</li>
+</ol>
+<figure><img src="images/01-dashboard.png" alt="Dashboard with the fictional demo banner and tiles." width="1140" height="680" loading="lazy"><figcaption>Dashboard with the fictional demo banner and tiles.</figcaption></figure>
+<h3 id="sign-in">Sign in</h3>
+<ol>
+<li>Enter your <strong>Username</strong> and <strong>Password</strong> if prompted.</li>
+<li>Select <strong>Sign in</strong>.</li>
+</ol>
+<figure><img src="images/01-login.png" alt="The users-mode sign-in screen." width="364" height="338" loading="lazy"><figcaption>The users-mode sign-in screen.</figcaption></figure>
+<p>Open mode opens straight to the app. The sidebar footer shows Local user / Open mode. Shift actions ask for <strong>Your name</strong>.</p>
+<h3 id="take-a-ten-minute-tour">Take a ten-minute tour</h3>
+<ol>
+<li>On <strong>Dashboard</strong>, see <strong>Equipment</strong>, <strong>Open work orders</strong>, <strong>Out-of-range alerts</strong> and <strong>Pending approvals</strong>. <strong>+ New work order</strong> takes you to the board. There, select <strong>+ New work order</strong> again to open the form. Use <strong>Review</strong> or <strong>Open approvals</strong> in <strong>My approvals queue</strong>.</li>
+<li>Select <strong>Equipment</strong> under <strong>Operations</strong> and find P-101 with <strong>Search</strong>.</li>
+<li>Select <strong>Logs</strong> to open <strong>Log book</strong>. Choose P-101 in <strong>Equipment</strong> to see recent readings.</li>
+<li>Select <strong>Trends</strong> to see the chart. From <strong>Dashboard</strong>, <strong>Open in trends</strong> takes you there. <strong>Recent alerts</strong> has a <strong>View all</strong> shortcut.</li>
+<li>Select <strong>Work orders</strong> to find jobs by status.</li>
+<li>Select <strong>Shift log</strong> and <strong>Handover</strong> to see where shift notes and sign-off live. Follow <a href="05-shift-log-and-handover.html#try-it-in-the-demo">Try it in the demo</a> to add a roster.</li>
+<li>Open <strong>Records</strong> for checklists and <strong>Approvals</strong> for document reviews.</li>
+<li>Look under <strong>Admin</strong> for setup pages. In the top bar, try <strong>Help</strong>, which opens the online guide in a new tab.</li>
+</ol>
+<figure><img src="images/01-sidebar.png" alt="The Operations and Admin menus in the sidebar." width="220" height="820" loading="lazy"><figcaption>The Operations and Admin menus in the sidebar.</figcaption></figure>
+<h2 id="what-happens-next">What happens next</h2>
+<p>The top bar also has a <strong>Search</strong> box for tags, work orders and documents, your site, API status, the theme toggle and <strong>API docs</strong>. In users mode, <strong>Profile</strong> and <strong>Sign out</strong> are available. <strong>Settings</strong> depends on your access.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>If the sign-in screen says your session expired, enter your username and password to continue.</li>
+<li>If a menu is missing, check with your admin. <strong>Shift log</strong>, <strong>Handover</strong>, <strong>Approvals</strong> and several <strong>Admin</strong> pages depend on permissions.</li>
+<li>If you see <strong>Set your site timezone so log times are shown correctly</strong>, use <strong>Settings</strong> to set the time zone or <strong>Dismiss</strong> to close the banner.</li>
+<li>Use the demo shortcut or <code>python run.py --demo</code> for practice. <strong>Load fictional demo</strong> on <strong>Backup</strong> replaces the current data with fictional demo data.</li>
+<li><strong>Help</strong> needs internet access. Read the offline Markdown guide in the download&#x27;s <code>docs/guide/</code> folder, available in the source archive.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<p>Phone access is unavailable with the Windows desktop app and other open-mode installs. Open mode binds to loopback. For phone access, use a network-reachable HTTPS server in users mode.</p>
+<p>Next: <a href="02-admin-setup.html">Admin setup</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html" aria-current="page">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

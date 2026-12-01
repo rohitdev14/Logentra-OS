@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Shift log and handover in the Logentra OS user guide.">
+<title>Shift log and handover | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="shift-log-and-handover">Shift log and handover</h1>
+<p>Set up a roster, log your shift and pass work to the incoming lead.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>A supervisor or admin sets up the roster. An operator can add shift entries. In users mode, a rostered lead needs <code>handover.act</code>. A user with <code>shifts.manage</code> can also act on handovers. Only the incoming lead can use <strong>Return handover</strong> in users mode. In open mode anyone can act.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Create a site and set its time zone. For users mode, create accounts for your crews. Each rostered shift gets a handover automatically. With no current roster, <strong>Shift log</strong> shows <strong>No shift scheduled now</strong>.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="part-a--set-up-the-roster">Part A — Set up the roster</h3>
+<ol>
+<li>Open <strong>Shifts &amp; rosters</strong>.</li>
+<li>Choose the <strong>Site</strong>.</li>
+<li>Open <strong>Shift pattern</strong>.</li>
+<li>In <strong>Add shift pattern</strong>, fill <strong>Pattern name</strong> and <strong>IANA timezone</strong>.</li>
+<li>Select <strong>Create pattern</strong>.</li>
+<li>In <strong>Shift definitions</strong>, enter <strong>Code</strong>, <strong>Shift name</strong>, <strong>Start time</strong> and <strong>Duration in minutes</strong>.</li>
+<li>Select <strong>Add shift</strong> for each slot. Use <strong>Edit pattern</strong> or the row&#x27;s <strong>Edit</strong> action to change it.</li>
+</ol>
+<figure><img src="images/05-pattern.png" alt="Two shift definitions in the fictional training pattern." width="1092" height="565" loading="lazy"><figcaption>Two shift definitions in the fictional training pattern.</figcaption></figure>
+<ol>
+<li>Open <strong>Crews</strong>.</li>
+<li>In <strong>Add crew</strong>, enter <strong>Crew name</strong>.</li>
+<li>Select <strong>Create crew</strong>.</li>
+<li>In <strong>Crew members</strong>, choose a <strong>Crew</strong> and a <strong>User</strong>.</li>
+<li>Tick <strong>Shift lead</strong> for the lead.</li>
+<li>Select <strong>Save crew member</strong>. Add other members the same way. Use <strong>Rename crew</strong>, <strong>Edit</strong> or <strong>Remove</strong> as needed.</li>
+</ol>
+<figure><img src="images/05-crews.png" alt="A roster crew in open mode, where members are optional." width="1092" height="179" loading="lazy"><figcaption>A roster crew in open mode, where members are optional.</figcaption></figure>
+<ol>
+<li>Open <strong>Roster</strong>.</li>
+<li>In <strong>Assign crew</strong>, choose <strong>Date</strong>, <strong>Shift</strong>, <strong>Area</strong> and <strong>Crew</strong>. Use <strong>Whole site</strong> for equipment with no assigned area, or use the area that matches the equipment.</li>
+<li>Leave <strong>Lead override</strong> on <strong>Crew lead</strong> or choose a different account.</li>
+<li>Select <strong>Save roster entry</strong>. Save the following shift too so it can receive the handover.</li>
+<li>Set <strong>From</strong> and <strong>To</strong> in <strong>Roster grid</strong>, then choose <strong>Show roster</strong>. Use <strong>Edit</strong> on a row to correct it.</li>
+<li>To copy assignments, use <strong>Repeat pattern</strong>. Set <strong>First source date</strong>, <strong>Last source date</strong>, <strong>Area</strong>, <strong>Interval in days</strong> and <strong>Repetitions</strong>, then select <strong>Repeat roster</strong>.</li>
+</ol>
+<figure><img src="images/05-roster-assign-crew.png" alt="The roster and Assign crew form with Whole site selected." width="1092" height="678" loading="lazy"><figcaption>The roster and Assign crew form with Whole site selected.</figcaption></figure>
+<h3 id="part-b--log-and-sign-off-as-the-outgoing-lead">Part B — Log and sign off as the outgoing lead</h3>
+<ol>
+<li>Open <strong>Shift log</strong> to see <strong>Shift log and handover</strong>.</li>
+<li>Check <strong>Outgoing</strong>, <strong>Incoming</strong> and <strong>Handover due</strong>. Select the right <strong>Shift</strong> if the picker appears.</li>
+<li>In <strong>Add log entry</strong>, fill <strong>Title</strong> and <strong>Shift entry</strong>. In open mode, enter <strong>Your name</strong>.</li>
+<li>Pick a <strong>Category</strong>.</li>
+<li>Set <strong>Severity</strong> to info, low, medium, high or critical.</li>
+<li>Tick <strong>Add to handover</strong> for an entry the next crew needs.</li>
+<li>Choose any supporting files in <strong>Attachments</strong>.</li>
+<li>Select <strong>Add entry</strong>.</li>
+</ol>
+<figure><img src="images/05-shift-entry.png" alt="The shift log composer with an entry flagged for the handover." width="751" height="486" loading="lazy"><figcaption>The shift log composer with an entry flagged for the handover.</figcaption></figure>
+<ol>
+<li>Check <strong>Shift timeline</strong>. Use <strong>All</strong>, <strong>In handover</strong>, a category, <strong>Readings</strong>, <strong>Work orders</strong> or <strong>Notes</strong> to filter, and <strong>Show revisions</strong> to see edits.</li>
+<li>On an entry, use <strong>Add to handover</strong>, <strong>Comment</strong> or <strong>Attach</strong> as needed. Use <strong>Amend</strong> followed by <strong>Save amendment</strong> for a correction, or <strong>Void</strong> with a reason to withdraw it.</li>
+<li>In <strong>Sign off handover</strong>, check the <strong>Draft</strong>. Review <strong>In handover</strong> groups such as <strong>Safety</strong>, <strong>Out of range</strong>, <strong>Work orders</strong>, <strong>Punch items</strong>, <strong>Log entries</strong> and <strong>Notes</strong>. Use <strong>×</strong> to remove an item.</li>
+<li>Fill <strong>Outgoing summary</strong>.</li>
+<li>Use <strong>Add note</strong> for another point or <strong>Save draft</strong> to come back later.</li>
+<li>Select <strong>Sign off and hand over</strong>. In open mode, check <strong>Your name</strong> in the sign-off form.</li>
+</ol>
+<figure><img src="images/05-sign-off.png" alt="The outgoing lead&#x27;s sign-off panel with draft items." width="327" height="820" loading="lazy"><figcaption>The outgoing lead&#x27;s sign-off panel with draft items.</figcaption></figure>
+<h3 id="part-c--review-as-the-incoming-lead">Part C — Review as the incoming lead</h3>
+<ol>
+<li>Open <strong>Handover</strong>.</li>
+<li>Select <strong>Open handover</strong> for the shift. <strong>Handover review</strong> shows <strong>Waiting for you</strong> or <strong>Awaiting acknowledgement</strong> and can show the deadline and escalation role.</li>
+<li>Read <strong>Outgoing summary</strong> and <strong>Handover items</strong>. Use <strong>All</strong>, <strong>Not seen</strong> and <strong>Questions</strong> to filter.</li>
+<li>Select <strong>Mark seen</strong> on each item you review.</li>
+<li>Use <strong>Ask a question</strong> if you need details. The outgoing lead can use <strong>Answer</strong>.</li>
+<li>In <strong>Acknowledge handover</strong>, enter <strong>Comment (optional)</strong> if needed. Fill <strong>Your name</strong> in open mode.</li>
+<li>Select <strong>Acknowledge</strong>. The handover records any items still unseen.</li>
+</ol>
+<figure><img src="images/05-handover-review.png" alt="The handover review, seen count and acknowledgement form." width="1092" height="820" loading="lazy"><figcaption>The handover review, seen count and acknowledgement form.</figcaption></figure>
+<p>If it needs correction, fill <strong>Return to outgoing lead · reason required</strong> and select <strong>Return handover</strong> instead. This opens a new draft for the outgoing lead to update and sign off again.</p>
+<figure><img src="images/05-return.png" alt="The incoming lead&#x27;s return form with a reason." width="293" height="150" loading="lazy"><figcaption>The incoming lead&#x27;s return form with a reason.</figcaption></figure>
+<h3 id="part-d--set-reminders-and-categories">Part D — Set reminders and categories</h3>
+<ol>
+<li>Open <strong>Shifts &amp; rosters</strong>.</li>
+<li>Choose the <strong>Site</strong>.</li>
+<li>Open <strong>Handover &amp; escalation</strong>.</li>
+<li>Set <strong>Acknowledge within (minutes)</strong>.</li>
+<li>Set <strong>Out-of-range reading lookback (days)</strong>.</li>
+<li>Choose <strong>First escalation role</strong>.</li>
+<li>Set <strong>Sign-off reminder before shift end (minutes)</strong>.</li>
+<li>Select <strong>Save settings</strong>.</li>
+</ol>
+<figure><img src="images/05-escalation.png" alt="Site-level reminder and escalation settings." width="1092" height="494" loading="lazy"><figcaption>Site-level reminder and escalation settings.</figcaption></figure>
+<ol>
+<li>Open <strong>Log categories</strong>.</li>
+<li>Use <strong>Edit</strong> for an existing category or <strong>Add category</strong> for a new one.</li>
+<li>Enter <strong>Category name</strong> and <strong>Sort order</strong>.</li>
+<li>Set <strong>Active</strong>.</li>
+<li>Select <strong>Create category</strong> for a new category, or <strong>Save</strong> for an edit.</li>
+</ol>
+<figure><img src="images/05-categories.png" alt="The log category list and add-category form." width="1092" height="319" loading="lazy"><figcaption>The log category list and add-category form.</figcaption></figure>
+<h3 id="look-up-an-earlier-shift">Look up an earlier shift</h3>
+<ol>
+<li>On <strong>Shift log</strong>, select <strong>Shift log history</strong>.</li>
+<li>Use <strong>From</strong>, <strong>To</strong>, <strong>Area</strong>, <strong>Crew</strong>, <strong>Category</strong>, <strong>Severity</strong> and <strong>Equipment</strong> to narrow the list.</li>
+<li>On <strong>Handover</strong>, open an earlier handover or choose <strong>Export CSV</strong>.</li>
+<li>In a handover, use <strong>Audit trail</strong>, <strong>Versions</strong> and <strong>Print / PDF</strong>.</li>
+</ol>
+<figure><img src="images/05-handover-history.png" alt="Handover history with the completed training shift." width="1092" height="321" loading="lazy"><figcaption>Handover history with the completed training shift.</figcaption></figure>
+<h3 id="try-it-in-the-demo">Try it in the demo</h3>
+<ol>
+<li>Start <code>python run.py --demo</code> and open <strong>Shifts &amp; rosters</strong>.</li>
+<li>Choose Northbrook Works in <strong>Site</strong>.</li>
+<li>On <strong>Shift pattern</strong>, create a pattern using <strong>Add shift pattern</strong>. Set <strong>Pattern name</strong> to Training and <strong>IANA timezone</strong> to UTC, then select <strong>Create pattern</strong>.</li>
+<li>Note the current UTC date and time. In <strong>Shift definitions</strong>, set <strong>Code</strong> to A, <strong>Shift name</strong> to Outgoing, <strong>Start time</strong> to two minutes before now, and <strong>Duration in minutes</strong> to 30. Select <strong>Add shift</strong>. Add a second shift with <strong>Code</strong> B and <strong>Shift name</strong> Incoming. Set its <strong>Start time</strong> to exactly 30 minutes after Outgoing starts and its <strong>Duration in minutes</strong> to 30. Write down each start date in UTC. The dates can differ at midnight.</li>
+<li>On <strong>Crews</strong>, enter Training crew in <strong>Crew name</strong> and select <strong>Create crew</strong>. Skip <strong>Crew members</strong> in open mode.</li>
+<li>On <strong>Roster</strong>, save one <strong>Assign crew</strong> entry for each shift using its UTC start <strong>Date</strong>, <strong>Area</strong> set to <strong>Whole site</strong>, and Training crew as <strong>Crew</strong>. Select <strong>Save roster entry</strong> each time.</li>
+<li>Open <strong>Shift log</strong>. Add an entry about P-101 using <strong>Your name</strong>, <strong>Title</strong> and <strong>Shift entry</strong>. Tick <strong>Add to handover</strong> and select <strong>Add entry</strong>.</li>
+<li>Fill <strong>Outgoing summary</strong> and use <strong>Sign off and hand over</strong>. Open the review if needed, use <strong>Mark seen</strong> for the included items and select <strong>Acknowledge</strong>. You can do this as soon as you sign off.</li>
+</ol>
+<h2 id="what-happens-next">What happens next</h2>
+<p>The handover goes from <strong>Draft</strong> to <strong>Signed off</strong> to <strong>Acknowledged</strong>. Sign-off saves the included items and summary as a snapshot with a SHA-256 hash.</p>
+<p>The app adds unannotated out-of-range readings within the lookback, open high or urgent work orders, and open punch items when they match both the site and area. Such items carry an auto tag.</p>
+<p>The background job runs with server role <code>all</code> or <code>worker</code>. It sends a sign-off reminder and escalates overdue acknowledgements. With no incoming shift, escalation happens at sign-off. Notices appear in the <strong>Handover</strong> menu count and as webhook events.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>No shift scheduled now</strong> means you need a current roster entry. Check the time zone, date and shift start.</li>
+<li>Avoid assigning an area when the equipment has no area. Use <strong>Whole site</strong> so its readings and tasks can match.</li>
+<li>Open-mode crews can work without members. In users mode, assign the right crew lead or <strong>Lead override</strong> before working the shift.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<ul>
+<li>The demo starts without shift patterns, crews or roster entries. Add them with the exercise above.</li>
+<li>Handovers open from the roster. There is no manual new-handover action.</li>
+<li>Email and chat notifications are on the roadmap. Use the <strong>Handover</strong> menu count for in-app notices. The server <strong>Dashboard</strong> does not show the handover notices panel.</li>
+<li><strong>Coming later</strong> lists a second escalation level, overdue sign-off escalation and per-area timer overrides.</li>
+</ul>
+<p>Next: <a href="06-work-orders.html">Work orders</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html" aria-current="page">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

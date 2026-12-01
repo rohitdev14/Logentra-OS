@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Admin setup in the Logentra OS user guide.">
+<title>Admin setup | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="admin-setup">Admin setup</h1>
+<p>Set up your sites, people and equipment in the order you will need them.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>An admin can do these steps. A supervisor can set up shifts, equipment and templates. A custom role needs the permission for each task.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Have your site names, time zones, equipment tags and user list ready. <strong>Sites</strong> needs <code>users.manage</code>. Opening <strong>Settings</strong> also needs <code>settings.manage</code>.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="create-a-site">Create a site</h3>
+<ol>
+<li>Open <strong>Settings</strong>.</li>
+<li>In <strong>Sites</strong>, pick <strong>New site</strong> in <strong>Site</strong>.</li>
+<li>Enter <strong>Site name</strong>.</li>
+<li>Enter an <strong>IANA timezone</strong>, such as <code>Asia/Singapore</code>.</li>
+<li>Select <strong>Create site</strong>. When editing an existing site, select <strong>Save site</strong>.</li>
+</ol>
+<figure><img src="images/02-sites.png" alt="The Sites card with the time zone field." width="1092" height="162" loading="lazy"><figcaption>The Sites card with the time zone field.</figcaption></figure>
+<p>If there is no site, <strong>Shifts &amp; rosters</strong> also offers <strong>Create a site</strong>.</p>
+<h3 id="add-an-area">Add an area</h3>
+<ol>
+<li>Open <strong>Shifts &amp; rosters</strong>.</li>
+<li>Choose your <strong>Site</strong>.</li>
+<li>Open <strong>Roster</strong>.</li>
+<li>Select <strong>Add area</strong>.</li>
+<li>Enter <strong>Area name</strong>.</li>
+<li>Select <strong>Save</strong>.</li>
+</ol>
+<figure><img src="images/02-add-area.png" alt="Adding a roster area." width="520" height="159" loading="lazy"><figcaption>Adding a roster area.</figcaption></figure>
+<h3 id="set-up-equipment">Set up equipment</h3>
+<ol>
+<li>Open <strong>Equipment</strong>.</li>
+<li>Select <strong>Columns…</strong> to open <strong>Equipment columns</strong>.</li>
+<li>Select <strong>Add column</strong> for any extra field you need.</li>
+<li>Select <strong>Done</strong>.</li>
+<li>Select <strong>Add row</strong>.</li>
+<li>Fill the tag and other cells. Each cell saves as you leave it.</li>
+<li>Use <strong>Logs params</strong> to <a href="03-readings-and-logs.html#set-parameters-and-limits">set reading parameters and limits</a>.</li>
+</ol>
+<figure><img src="images/02-equipment.png" alt="The equipment table with fictional tags." width="1140" height="394" loading="lazy"><figcaption>The equipment table with fictional tags.</figcaption></figure>
+<p>Use <strong>Search</strong> and <strong>Category</strong> to narrow the table. <strong>Import table</strong> opens bulk import. <strong>Export CSV</strong> and <strong>Export Excel</strong> copy the table out. <strong>Delete</strong> removes a row. <strong>QR tags</strong> opens <strong>Print QR tags</strong>.</p>
+<h3 id="add-users-and-roles">Add users and roles</h3>
+<ol>
+<li>Open <strong>Users &amp; roles</strong> to see <strong>Users and roles</strong>.</li>
+<li>Select <strong>Add user</strong>.</li>
+<li>Enter <strong>Username</strong> and <strong>Display name</strong>.</li>
+<li>Set a <strong>Password</strong> of at least eight characters.</li>
+<li>Choose a <strong>Role</strong>.</li>
+<li>Select <strong>Create user</strong>.</li>
+</ol>
+<figure><img src="images/02-users.png" alt="The Users and roles page and its add-user form." width="1092" height="243" loading="lazy"><figcaption>The Users and roles page and its add-user form.</figcaption></figure>
+<div class="guide-table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Role</th><th scope="col">What you use it for</th></tr></thead><tbody><tr><td><strong>admin</strong></td><td>Manage the whole installation.</td></tr><tr><td><strong>supervisor</strong></td><td>Manage equipment, templates, work assignment and closure, approvals, audit, webhooks and shifts.</td></tr><tr><td><strong>technician</strong></td><td>Log readings and shifts, add notes, fill records, report work, submit documents and act on handovers when rostered.</td></tr><tr><td><strong>viewer</strong></td><td>Read site data without making changes.</td></tr><tr><td><strong>ingest</strong></td><td>Send readings from an edge connector.</td></tr></tbody></table></div>
+<p>For a custom role, use <strong>Custom role</strong>, fill <strong>Name</strong>, tick the permissions and select <strong>Create role</strong>. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/permissions.md">permission table</a>.</p>
+<p>Use <strong>API key</strong>, <strong>Read-only key</strong> or <strong>Phone sessions</strong> for the selected user. <strong>Delete</strong> removes a user. Crew lead or <strong>Lead override</strong> is a roster assignment. A person assigned to lead needs <code>handover.act</code>, which the technician role includes.</p>
+<h3 id="add-templates-and-starter-packs">Add templates and starter packs</h3>
+<ol>
+<li>Open <strong>Templates</strong> to see <strong>Record templates</strong>. Follow <a href="07-records-and-punch-list.html#make-a-template">Make a template</a> to build one.</li>
+<li>For optional sample templates and columns, open <strong>Backup</strong> to see <strong>Backup &amp; starter packs</strong>.</li>
+<li>In <strong>Optional starter packs</strong>, select <strong>Add this pack</strong> for the pack you want.</li>
+</ol>
+<h3 id="set-the-qr-address">Set the QR address</h3>
+<ol>
+<li>Open <strong>Settings</strong>.</li>
+<li>Find <strong>QR server address</strong>.</li>
+<li>Enter the phone-reachable HTTPS address in <strong>Public server URL</strong>.</li>
+<li>Select <strong>Save address</strong>.</li>
+</ol>
+<h2 id="what-happens-next">What happens next</h2>
+<p>You can add <a href="03-readings-and-logs.html">reading parameters</a>, <a href="04-qr-tags-and-phone-entry.html">print tags</a> and <a href="05-shift-log-and-handover.html">roster crews</a>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Set the site time zone before collecting readings or scheduling shifts.</li>
+<li>In open mode everyone has full access, including to settings and data. Users mode uses the selected role and permissions.</li>
+<li>When your equipment has no area, choose <strong>Whole site</strong> in the roster for handover matching.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<ul>
+<li><strong>Settings</strong> has no area editor. Use <strong>Shifts &amp; rosters</strong>, <strong>Roster</strong>, then <strong>Add area</strong>. This action needs <code>users.manage</code>.</li>
+<li>Equipment site and area assignment use the equipment API or sync with <code>site_id</code> and <code>area_id</code>.</li>
+<li>User role and scope edits, deactivation, password reset, your own password change and key listing or revocation have no screen. The API provides user updates, password change and key management.</li>
+</ul>
+<p>Next: <a href="03-readings-and-logs.html">Readings and logs</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html" aria-current="page">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

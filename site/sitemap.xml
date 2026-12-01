@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://rohitdev14.github.io/Logentra-OS/</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/01-getting-started.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/02-admin-setup.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/03-readings-and-logs.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/04-qr-tags-and-phone-entry.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/05-shift-log-and-handover.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/06-work-orders.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/07-records-and-punch-list.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/08-approvals-and-audit-trail.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/09-documents-and-attachments.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/10-exports-api-and-connectors.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/glossary.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/quick-start-admin.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/quick-start-operator.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/quick-start-shift-lead.html</loc></url>
+  <url><loc>https://rohitdev14.github.io/Logentra-OS/guide/quick-start-supervisor.html</loc></url>
 </urlset>

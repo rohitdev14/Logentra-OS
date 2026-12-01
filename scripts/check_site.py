@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import struct
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -11,6 +12,8 @@ SITE = Path(__file__).resolve().parents[1] / "site"
 PAGES = "https://rohitdev14.github.io/Logentra-OS"
 GITHUB = "https://github.com/rohitdev14/Logentra-OS"
 STAR_ASK = "If Logentra saves you time, a star helps other plants find it."
+IMAGE_LIMIT = 120_000
+TOTAL_LIMIT = 3_000_000
 PHONE_IMAGE = "assets/app-phone-example.png"
 DOCKER_COMMANDS = (
     f"git clone {GITHUB}.git", "cd Logentra-OS", "docker compose up -d",
@@ -96,6 +99,8 @@ class SiteHTML(HTMLParser):
         self.in_roadmap_item = False
         self.has_star_link = False
         self.has_phone_image = False
+        self.links: set[str] = set()
+        self.images: list[dict[str, str]] = []
 
     def handle_starttag(self, tag, pairs):
         attrs = {name: value or "" for name, value in pairs}
@@ -108,6 +113,10 @@ class SiteHTML(HTMLParser):
             self.roadmap.append([])
         if attrs.get("id") == "star-link":
             self.has_star_link = tag == "a" and attrs.get("href") == GITHUB and not attrs.get("target")
+        if tag == "a" and not attrs.get("target"):
+            self.links.add(attrs.get("href", ""))
+        if tag == "img":
+            self.images.append(attrs)
         if tag == "img" and attrs.get("src") == PHONE_IMAGE:
             self.has_phone_image = attrs.get("width") == "390" and bool(attrs.get("alt", "").strip())
         if tag == "html":
@@ -203,6 +212,8 @@ def check_html(text: str, path: Path, root: Path) -> list[str]:
     visible = " ".join(" ".join(parser.visible).split())
     missing = {"title", "viewport"} - parser.metadata
     if path == root / "index.html":
+        if "guide/" not in parser.links:
+            problems.append("Missing same-tab guide/ link")
         missing |= (REQUIRED_META | {"canonical"}) - parser.metadata
         if "Example data" not in visible:
             problems.append("Missing Example data label")
@@ -264,6 +275,68 @@ def check_css(text: str, path: Path, root: Path) -> list[str]:
     return problems
 
 
+def png_size(path: Path) -> tuple[int, int]:
+    with path.open("rb") as png:
+        header = png.read(24)
+    if len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+        raise ValueError(f"Invalid PNG header: {path}")
+    width, height = struct.unpack(">II", header[16:])
+    if not width or not height:
+        raise ValueError(f"Invalid PNG dimensions: {path}")
+    return width, height
+
+
+def check_guide(folder: Path) -> list[str]:
+    index = folder / "index.html"
+    if not index.is_file():
+        return ["guide/index.html is missing"]
+    pages = {}
+    for path in sorted(folder.glob("*.html")):
+        parser = SiteHTML(path, folder.parent)
+        parser.feed(path.read_text(encoding="utf-8"))
+        parser.close()
+        pages[path.name] = parser
+
+    expected = {"index.html" if path.name == "README.md" else path.with_suffix(".html").name
+                for path in (folder.parent.parent / "docs/guide").glob("*.md")}
+    problems = [f"guide/{name}: Missing generated page" for name in sorted(expected - pages.keys())]
+    index_links = pages["index.html"].links
+    if "./" not in index_links and "index.html" not in index_links:
+        problems.append("guide/index.html: Missing guide home link")
+    images = folder / "images"
+    referenced = set()
+    for name, page in pages.items():
+        if name != "index.html" and name not in index_links:
+            problems.append(f"guide/{name}: Missing link from guide home")
+        for link in sorted(page.links):
+            parsed = urlsplit(link)
+            if parsed.path in pages and parsed.fragment and unquote(parsed.fragment) not in pages[parsed.path].ids:
+                problems.append(f"guide/{name}: Missing fragment target: {link}")
+        for attrs in page.images:
+            src = attrs.get("src", "")
+            path = folder / src
+            if not re.fullmatch(r"images/[a-z0-9-]+\.png", src) or not path.is_file():
+                problems.append(f"guide/{name}: Missing or invalid guide image: {src}")
+                continue
+            referenced.add(path)
+            try:
+                if tuple(map(str, png_size(path))) != (attrs.get("width"), attrs.get("height")):
+                    problems.append(f"guide/{name}: Incorrect image dimensions: {src}")
+            except ValueError as error:
+                problems.append(str(error))
+    total = 0
+    for path in sorted(item for item in images.rglob("*") if item.is_file()):
+        size = path.stat().st_size
+        total += size
+        if size > IMAGE_LIMIT:
+            problems.append(f"{path.name}: Guide image exceeds {IMAGE_LIMIT:,} bytes")
+        if path not in referenced:
+            problems.append(f"{path.name}: Unreferenced guide image")
+    if total > TOTAL_LIMIT:
+        problems.append(f"Guide image folder exceeds {TOTAL_LIMIT:,} bytes")
+    return problems
+
+
 def check_site(root: Path = SITE) -> list[str]:
     root = root.resolve()
     problems = [f"Missing {name}" for name in ("index.html", "404.html", "robots.txt", "sitemap.xml")
@@ -288,6 +361,8 @@ def check_site(root: Path = SITE) -> list[str]:
         if path.suffix == ".js":
             issues.extend(f"Forbidden claim: {match[0]}" for match in CLAIMS.finditer(text))
         problems.extend(f"{path.relative_to(root)}: {issue}" for issue in issues)
+    if (root / "guide").exists():
+        problems.extend(check_guide(root / "guide"))
     return problems
 
 

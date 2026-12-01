@@ -1,5 +1,7 @@
 # Logentra OS 0.7 operations
 
+For day-to-day app instructions, see the [user guide](../guide/README.md).
+
 ## Upgrade
 
 Back up the database and attachment tree together before starting an upgrade. In Docker, use the recovery service from the [recovery guide](../v0.6/RECOVERY_GUIDE.md). Set the installation timezone before starting the upgrade. Use an IANA name such as `Asia/Singapore` in the `timezone` field of `config.yaml` or in `LOGENTRA_TIMEZONE`, including in the Compose environment or `.env`.

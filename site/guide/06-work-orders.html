@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Work orders in the Logentra OS user guide.">
+<title>Work orders | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="work-orders">Work orders</h1>
+<p>Report a job, track its status and close it when the work is complete.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>A technician can report work. A supervisor or admin can assign and close it. Custom roles need the matching permissions.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Know the equipment tag, the problem and how urgent it is. On <strong>Work orders</strong>, use <strong>Search</strong> or <strong>Priority</strong> to find a job before creating another.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="report-a-job">Report a job</h3>
+<ol>
+<li>Open <strong>Work orders</strong>.</li>
+<li>Select <strong>+ New work order</strong>.</li>
+<li>Enter <strong>Title</strong> and <strong>Description</strong> on <strong>New work order</strong>.</li>
+<li>Choose <strong>Priority</strong> from low, medium, high or urgent.</li>
+<li>Choose <strong>Due</strong>, <strong>Equipment</strong> and <strong>Assignee</strong> as needed and if available.</li>
+<li>Select <strong>Create work order</strong>.</li>
+</ol>
+<figure><img src="images/06-board.png" alt="The work order board with its status columns." width="1140" height="527" loading="lazy"><figcaption>The work order board with its status columns.</figcaption></figure>
+<figure><img src="images/06-new-work-order.png" alt="The new work order form." width="1140" height="367" loading="lazy"><figcaption>The new work order form.</figcaption></figure>
+<h3 id="update-a-job">Update a job</h3>
+<ol>
+<li>Open the job from <strong>Open</strong>, <strong>In progress</strong>, <strong>On hold</strong> or <strong>Done</strong>.</li>
+<li>Update <strong>Status</strong>, <strong>Priority</strong>, <strong>Due</strong>, <strong>Equipment</strong>, <strong>Assignee</strong> or <strong>Description</strong> as needed.</li>
+<li>Select <strong>Save changes</strong>.</li>
+<li>Under <strong>Comments</strong>, write an update and select <strong>Add comment</strong>.</li>
+<li>In <strong>Labour / time</strong>, fill <strong>Minutes</strong> and <strong>Note</strong>, then select <strong>Add time</strong>.</li>
+<li>In <strong>Attachments</strong>, enter <strong>Filename (metadata)</strong> and select <strong>Add attachment metadata</strong> to note an external file name.</li>
+</ol>
+<figure><img src="images/06-detail.png" alt="A work order with status, comments and labour fields." width="1140" height="686" loading="lazy"><figcaption>A work order with status, comments and labour fields.</figcaption></figure>
+<h3 id="move-or-close-a-job">Move or close a job</h3>
+<div class="guide-table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Current status</th><th scope="col">Allowed next status</th></tr></thead><tbody><tr><td><strong>open</strong></td><td><strong>in progress</strong>, <strong>on hold</strong>, <strong>done</strong></td></tr><tr><td><strong>in progress</strong></td><td><strong>on hold</strong>, <strong>done</strong>, <strong>open</strong></td></tr><tr><td><strong>on hold</strong></td><td><strong>in progress</strong>, <strong>open</strong></td></tr><tr><td><strong>done</strong></td><td><strong>closed</strong>, <strong>in progress</strong></td></tr><tr><td><strong>closed</strong></td><td>Final</td></tr></tbody></table></div>
+<ol>
+<li>Choose the permitted <strong>Status</strong>.</li>
+<li>Select <strong>Save changes</strong>. Moving to <strong>closed</strong> needs <code>workorders.close</code>.</li>
+</ol>
+<h2 id="what-happens-next">What happens next</h2>
+<p>Closed jobs stay in the <strong>Done</strong> column. A job can also come from the phone&#x27;s <strong>Raise work order</strong> action, an enabled <a href="03-readings-and-logs.html#set-an-automatic-work-order-rule">automatic rule</a> or the API.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Use <strong>done</strong> before closing a job.</li>
+<li>Check <strong>Priority</strong> before saving. Matching open high or urgent jobs can appear in the shift handover.</li>
+<li>Ask a supervisor to assign or close a job if your role lacks access.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<p><strong>Add attachment metadata</strong> saves the filename. The work order page has no file upload control. The API accepts work order files. For an approval document, use <a href="08-approvals-and-audit-trail.html#submit-a-document">document submission</a> with the work order ID.</p>
+<p>Next: <a href="07-records-and-punch-list.html">Records and punch list</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html" aria-current="page">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

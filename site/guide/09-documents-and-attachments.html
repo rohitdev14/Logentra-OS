@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Documents and attachments in the Logentra OS user guide.">
+<title>Documents and attachments | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="documents-and-attachments">Documents and attachments</h1>
+<p>Choose where to put a file so the next person can find it.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>Operators can add evidence to the workflows they can edit. Admins can see storage totals and manage backups.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>For document revisions and shift attachments, the default file limit is 25 MiB per upload. The default allowed extensions are PDF, PNG, JPG, JPEG, GIF, WebP, TXT, CSV, XLSX and DOCX. The server checks the file contents too. Your admin can configure the limit and allowed extensions.</p>
+<p>Phone entries allow up to three photos. The browser converts selected images to JPEG before upload. The server accepts JPEG, PNG and WebP for reading photos, with a default limit of 2 MiB per photo.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="store-a-document-revision">Store a document revision</h3>
+<ol>
+<li>Open <strong>Approvals</strong>.</li>
+<li>Use <strong>Submit for approval</strong> and select the file. See <a href="08-approvals-and-audit-trail.html#submit-a-document">Submit a document</a>.</li>
+<li>For a returned submission, add a new revision on the document page.</li>
+<li>Open <strong>Preview</strong> or <strong>Download</strong> to retrieve a revision you can access.</li>
+</ol>
+<h3 id="attach-evidence-to-a-shift-or-reading">Attach evidence to a shift or reading</h3>
+<ol>
+<li>Use <strong>Attachments</strong> in <strong>Add log entry</strong> when creating a shift entry.</li>
+<li>Select <strong>Attach</strong> on an existing shift entry to add files later.</li>
+<li>Use <strong>Add photo (0 of 3)</strong> on the <a href="04-qr-tags-and-phone-entry.html#enter-readings-on-a-phone">phone form</a> for reading photos.</li>
+<li>Open <strong>Log book</strong> to find the photos in the reading history.</li>
+</ol>
+<h3 id="check-where-files-are-stored">Check where files are stored</h3>
+<ol>
+<li>Open <strong>Backup</strong> to see <strong>Backup &amp; starter packs</strong>.</li>
+<li>Find <strong>Attachment storage</strong> to see storage used by reading photos, shift files and document revisions.</li>
+</ol>
+<figure><img src="images/09-storage.png" alt="Attachment storage totals on Backup and starter packs." width="1092" height="123" loading="lazy"><figcaption>Attachment storage totals on Backup and starter packs.</figcaption></figure>
+<h2 id="what-happens-next">What happens next</h2>
+<p>The server keeps uploaded files in its attachment storage. Keep that storage with the database in a <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">server backup</a>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Renaming a file&#x27;s extension does not change its contents. Export it in a supported format.</li>
+<li>Check the upload limit and your access if attaching a file fails.</li>
+<li>Use <strong>Preview</strong> for supported browser previews and <strong>Download</strong> for other file types.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<p>A work order&#x27;s <strong>Attachments</strong> section stores a filename through <strong>Add attachment metadata</strong>. Use the work order API for a direct work order file upload, or put the file in the document, shift or reading workflow it belongs to.</p>
+<p>Next: <a href="10-exports-api-and-connectors.html">Exports, API and connectors</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html" aria-current="page">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

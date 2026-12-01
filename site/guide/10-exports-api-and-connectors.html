@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Exports, API and connectors in the Logentra OS user guide.">
+<title>Exports, API and connectors | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="exports-api-and-connectors">Exports, API and connectors</h1>
+<p>Export copies, back up your data and connect tools that need to read or write Logentra data.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>An admin manages backups, access keys and integrations. Other roles can export or print within their access.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Choose whether you need a table, a printout or a backup. For a server recovery copy, back up the database and attachment storage together using the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">operations instructions</a>.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="export-or-print">Export or print</h3>
+<ol>
+<li>In <strong>Equipment</strong>, select <strong>Export CSV</strong> or <strong>Export Excel</strong>.</li>
+<li>In <strong>Backup</strong>, use <strong>Equipment CSV</strong>, <strong>Equipment Excel</strong>, <strong>Logs CSV</strong> or <strong>Logs Excel</strong>.</li>
+<li>In <strong>Handover</strong>, select <strong>Export CSV</strong>.</li>
+<li>On a record, a handover, <strong>Log book</strong> or <strong>Trends</strong>, choose <strong>Print / PDF</strong>.</li>
+</ol>
+<h3 id="export-and-import-a-json-backup">Export and import a JSON backup</h3>
+<ol>
+<li>Open <strong>Backup</strong> to see <strong>Backup &amp; starter packs</strong>.</li>
+<li>Select <strong>Export JSON backup</strong>.</li>
+<li>For a restore, choose a mode in <strong>On JSON import</strong>.</li>
+<li>Select <strong>Import JSON…</strong> and pick the file. Read the confirmation before applying it.</li>
+<li>Use <strong>Clear all data</strong> only when you intend to clear the current data.</li>
+</ol>
+<figure><img src="images/10-backup.png" alt="The JSON export and import controls on the backup page." width="538" height="411" loading="lazy"><figcaption>The JSON export and import controls on the backup page.</figcaption></figure>
+<h3 id="use-the-api">Use the API</h3>
+<ol>
+<li>Select <strong>API docs</strong> in the top bar. This opens <code>/docs</code> on your server.</li>
+<li>Open <strong>Users &amp; roles</strong> in users mode.</li>
+<li>Choose <strong>API key</strong> or <strong>Read-only key</strong> on the account row. Copy the key when it appears. The app shows the key once.</li>
+</ol>
+<h3 id="connect-another-tool">Connect another tool</h3>
+<ol>
+<li>For MCP, use a read-only key for a viewer account. Follow the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/mcp.md">MCP setup instructions</a>. The current menu is <strong>Users &amp; roles</strong>.</li>
+<li>For webhooks, configure startup webhooks in <code>config.yaml</code> or use <code>/api/webhooks</code> for management, deliveries and replay. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">operations instructions</a>.</li>
+<li>For MQTT, see the <code>mqtt:</code> section in <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/config.example.yaml">config.example.yaml</a>.</li>
+<li>For a Modbus TCP edge connector, see the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/edge.md">alpha edge connector guide</a>.</li>
+<li>For Grafana and Node-RED, see the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/integrations.md">integration examples</a>.</li>
+</ol>
+<h2 id="what-happens-next">What happens next</h2>
+<p>A table export is ready to open in a spreadsheet. A JSON export is useful for moving the app data it contains. A recovery plan also needs a copy of the server&#x27;s attachment storage.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Load fictional demo</strong> replaces the current data with fictional demo data. For practice, use the Windows demo shortcut or <code>python run.py --demo</code>.</li>
+<li>Save API keys when shown and use the least access you need.</li>
+<li>Keep the backup somewhere separate from your running installation.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<ul>
+<li>Webhook management, delivery replay, integration health and global audit use the API or configuration.</li>
+<li>File and reading ingestion endpoints, <code>/api/ingest/file</code> and <code>/api/ingest/readings</code>, have no workflow screen. The <strong>Import</strong> page handles browser table imports separately.</li>
+<li>API key listing and revocation use the API.</li>
+</ul>
+<p>Next: <a href="glossary.html">Glossary</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html" aria-current="page">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="QR tags and phone entry in the Logentra OS user guide.">
+<title>QR tags and phone entry | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="qr-tags-and-phone-entry">QR tags and phone entry</h1>
+<p>Print an equipment tag and use a phone to enter readings at the equipment.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>An admin or supervisor can prepare tag sheets. An operator with the technician role can log readings and report work from a phone.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Your phone must reach the server. Use a users-mode network server with the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">HTTPS production profile</a> and a <a href="02-admin-setup.html#set-the-qr-address">configured QR address</a>. Set the equipment&#x27;s reading parameters before printing.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="print-tags">Print tags</h3>
+<ol>
+<li>Open <strong>Equipment</strong>.</li>
+<li>Select <strong>QR tags</strong> to open <strong>Print QR tags</strong>.</li>
+<li>Use <strong>Site</strong>, <strong>Area</strong> and <strong>Search</strong> to find the equipment.</li>
+<li>Tick the rows you want or use <strong>Select visible</strong>. <strong>Clear selection</strong> clears the ticks.</li>
+<li>In <strong>Label settings</strong>, choose <strong>Start at position</strong> if you have a partly used sheet. The sheet is A4 with 21 labels of 63.5 × 38.1 mm each.</li>
+<li>Check <strong>Preview</strong>.</li>
+<li>Select <strong>Print / Save as PDF</strong>.</li>
+<li>Print at 100% scale.</li>
+</ol>
+<figure><img src="images/04-print-tags.png" alt="Selected equipment and the label sheet preview." width="1140" height="803" loading="lazy"><figcaption>Selected equipment and the label sheet preview.</figcaption></figure>
+<h3 id="enter-readings-on-a-phone">Enter readings on a phone</h3>
+<ol>
+<li>Scan the code with the phone camera.</li>
+<li>At <strong>Sign in to log readings</strong>, sign in with your site account.</li>
+<li>In <strong>Readings</strong>, enter values in <strong>Now</strong>. <strong>Parameter</strong> names the measurement. <strong>Last</strong> shows the previous reading. <strong>Out of range</strong> appears beside a value outside the limits.</li>
+<li>Add <strong>Note (optional)</strong> if useful.</li>
+<li>Use <strong>Add photo (0 of 3)</strong> if you need evidence. Use <strong>Replace photo</strong> or <strong>Remove photo</strong>, followed by the photo number, for an existing photo.</li>
+<li>Select <strong>Save entry</strong>, or <strong>Save 1 reading</strong> or the button with the number of readings you entered.</li>
+<li>Wait for <strong>Readings saved</strong>.</li>
+</ol>
+<figure><img src="images/04-phone-login.png" alt="Phone sign-in for equipment P-101." width="390" height="439" loading="lazy"><figcaption>Phone sign-in for equipment P-101.</figcaption></figure>
+<figure><img src="images/04-phone-entry.png" alt="A reading outside the limit on a 390-pixel phone." width="390" height="820" loading="lazy"><figcaption>A reading outside the limit on a 390-pixel phone.</figcaption></figure>
+<h3 id="report-a-job-from-the-phone">Report a job from the phone</h3>
+<ol>
+<li>On <strong>Readings saved</strong>, select <strong>Raise work order</strong>.</li>
+<li>Check <strong>Title</strong>.</li>
+<li>Enter <strong>Description</strong>.</li>
+<li>Choose <strong>Priority</strong>.</li>
+<li>Select <strong>Create work order</strong>.</li>
+</ol>
+<figure><img src="images/04-phone-work-order.png" alt="The phone work order form after saving a reading." width="390" height="722" loading="lazy"><figcaption>The phone work order form after saving a reading.</figcaption></figure>
+<h3 id="sign-out-a-phone">Sign out a phone</h3>
+<ol>
+<li>Open <strong>Profile</strong>.</li>
+<li>Open <strong>Phone sessions</strong>.</li>
+<li>Select <strong>Sign out</strong> for the session. An admin can also use <strong>Users &amp; roles</strong>, then <strong>Phone sessions</strong> on your row.</li>
+</ol>
+<figure><img src="images/04-phone-sessions.png" alt="Phone sessions in Profile." width="1140" height="298" loading="lazy"><figcaption>Phone sessions in Profile.</figcaption></figure>
+<h2 id="what-happens-next">What happens next</h2>
+<p>Remembered phone sessions last seven days by default. If you untick the keep-signed-in option, the session ends when the browser closes or after a day. Readings and photos appear in <strong>Log book</strong> history. Reprinting replaces codes. A retired label shows <strong>This tag was replaced</strong> with <strong>Open current tag</strong>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Check that the phone can reach the public server address before printing a batch.</li>
+<li>Sign in first when the phone asks. A browser on the same PC can open a loopback tag in open mode, where the form asks for <strong>Your name</strong>.</li>
+<li>Replace old labels after reprinting.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<p>A phone cannot reach the default Windows launcher or plain <code>python run.py</code> in open mode. Open mode only binds to the computer running it.</p>
+<p>Next: <a href="05-shift-log-and-handover.html">Shift log and handover</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html" aria-current="page">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

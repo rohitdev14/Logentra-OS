@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added: end-user guide in `docs/guide/` and on the project site, with screenshots from the fictional demo; Help link in the app.
+
 ## 0.8.5 – Windows installer beta
 
 Back up before upgrading. This release has no database migration.

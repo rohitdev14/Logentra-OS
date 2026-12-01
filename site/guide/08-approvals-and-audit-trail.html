@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Approvals and audit trail in the Logentra OS user guide.">
+<title>Approvals and audit trail | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="approvals-and-audit-trail">Approvals and audit trail</h1>
+<p>Send a document for review, review assigned submissions and find the history of a decision.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>Technicians can submit documents. Supervisors and admins can approve records and may review documents if the route assigns them. Managing routes needs <code>routes.manage</code>.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>There are two approval flows. Use <strong>Approval</strong> on a record for checklist results. Use <strong>Approvals</strong> for files routed as documents.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="submit-a-document">Submit a document</h3>
+<ol>
+<li>Open <strong>Approvals</strong>.</li>
+<li>Select <strong>Submit for approval</strong>.</li>
+<li>Enter <strong>Title</strong>.</li>
+<li>Enter <strong>Document type</strong>, such as <code>commissioning_test_sheet</code>.</li>
+<li>Use <strong>Link to equipment</strong> if the file relates to a tag.</li>
+<li>Enter a <strong>Work order id</strong> if relevant.</li>
+<li>Choose a <strong>Routing rule</strong>, or keep <strong>Auto-match by type / site</strong>.</li>
+<li>Select <strong>choose file</strong> to pick the file.</li>
+<li>Select <strong>Submit for approval</strong>. The first approver gets the document in the in-app queue.</li>
+</ol>
+<figure><img src="images/08-approvals.png" alt="The document approvals queue and document list." width="1140" height="502" loading="lazy"><figcaption>The document approvals queue and document list.</figcaption></figure>
+<h3 id="review-and-revise-a-document">Review and revise a document</h3>
+<ol>
+<li>Open <strong>Approvals</strong>.</li>
+<li>In <strong>Waiting on you</strong>, choose <strong>Review</strong>. To look up another document, use <strong>Search</strong>, <strong>Status</strong> and <strong>Open</strong> in <strong>All documents</strong>.</li>
+<li>Check the stepper and use <strong>Preview</strong> or <strong>Download</strong>.</li>
+<li>Add a message in <strong>Comment thread</strong> with <strong>Comment</strong> if needed.</li>
+<li>Select <strong>Approve</strong>, <strong>Return for changes</strong> or <strong>Reject</strong>. Add a comment before returning or rejecting.</li>
+<li>For a returned document, use <strong>choose file</strong> on its detail page for a new revision, then select <strong>Submit for approval</strong>. The route starts again.</li>
+</ol>
+<figure><img src="images/08-document.png" alt="A document with its approval steps, revision and comment controls." width="1140" height="711" loading="lazy"><figcaption>A document with its approval steps, revision and comment controls.</figcaption></figure>
+<h3 id="set-up-an-approval-route">Set up an approval route</h3>
+<ol>
+<li>Open <strong>Approval routes</strong>. <strong>Routing rules</strong> in <strong>Approvals</strong> also goes there when available.</li>
+<li>Select <strong>New route</strong>.</li>
+<li>Enter <strong>Name</strong> and, if useful, <strong>Description</strong>.</li>
+<li>Set <strong>Document type filter (optional)</strong> if the route is for one type.</li>
+<li>Enter one step per line, such as <code>role,supervisor,Supervisor</code> for a role or <code>user,usr_example,Review lead</code> for a user ID.</li>
+<li>Tick <strong>Enabled</strong> when the route is ready.</li>
+<li>Select <strong>Save</strong>. Use <strong>Edit</strong> or <strong>Delete</strong> on the route list as needed. The most specific enabled matching route wins.</li>
+</ol>
+<figure><img src="images/08-routes.png" alt="The approval route setup and its first step." width="640" height="520" loading="lazy"><figcaption>The approval route setup and its first step.</figcaption></figure>
+<h3 id="look-up-activity">Look up activity</h3>
+<ol>
+<li>On a record, open <strong>Audit trail</strong>.</li>
+<li>On a handover, check <strong>Audit trail</strong> and <strong>Versions</strong>.</li>
+<li>On a document, read <strong>Comment thread</strong>.</li>
+<li>In <strong>Shift log</strong>, turn on <strong>Show revisions</strong> to check changes and void reasons, or open <strong>Shift log history</strong> to find past entries.</li>
+</ol>
+<h2 id="what-happens-next">What happens next</h2>
+<p>The next route step appears for its assigned approver. An approved document locks. A rejected document cannot be resubmitted. <a href="07-records-and-punch-list.html#submit-and-review-a-record">Record approval</a> happens on the record page and needs <code>records.approve</code>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Check the assigned route and status before asking someone to review.</li>
+<li>Use the in-app queue to check assignments.</li>
+<li>When returning or rejecting, enter the reason before choosing the action.</li>
+</ul>
+<h2 id="not-in-the-app-yet">Not in the app yet</h2>
+<ul>
+<li>The global audit log is available at <code>GET /api/audit</code> with <code>audit.read</code>. It has no screen.</li>
+<li>Site filters for approval routes use the API. The route editor has a document type filter.</li>
+<li><strong>Work order id</strong> accepts free text. Check the ID in <strong>Work orders</strong> before submitting.</li>
+<li>Approval uses in-app queues. There is no email or chat notification.</li>
+</ul>
+<p>Next: <a href="09-documents-and-attachments.html">Documents and attachments</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html" aria-current="page">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

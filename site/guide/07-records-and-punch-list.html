@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Records and punch list in the Logentra OS user guide.">
+<title>Records and punch list | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="records-and-punch-list">Records and punch list</h1>
+<p>Make reusable checklists, fill out a record and track unfinished items.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>A technician can fill records. A supervisor or admin can manage templates and approve submitted records. Approval needs <code>records.approve</code>.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Know the checklist, the equipment and who will review the work.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="make-a-template">Make a template</h3>
+<ol>
+<li>Open <strong>Templates</strong> to see <strong>Record templates</strong>.</li>
+<li>Select <strong>New template</strong>.</li>
+<li>Fill <strong>Name</strong>, <strong>Kind</strong> and <strong>Typical category (optional)</strong>.</li>
+<li>In <strong>Columns</strong>, select <strong>Add column</strong> for a field you need.</li>
+<li>In <strong>Items (rows)</strong>, select <strong>Add item</strong> for each check, or use <strong>Import items…</strong> to bring in a table.</li>
+<li>Use <strong>Duplicate</strong> to start from an existing template or <strong>Delete template</strong> when a template is no longer needed.</li>
+</ol>
+<figure><img src="images/07-template.png" alt="A fictional checklist in the record template editor." width="1140" height="580" loading="lazy"><figcaption>A fictional checklist in the record template editor.</figcaption></figure>
+<h3 id="fill-a-record">Fill a record</h3>
+<ol>
+<li>Open <strong>Records</strong>.</li>
+<li>Select <strong>New record</strong> to open <strong>Start a record</strong>. A template&#x27;s <strong>Start a record…</strong> button gets you there too.</li>
+<li>Choose <strong>Template</strong> and <strong>Equipment</strong>.</li>
+<li>Select <strong>Create</strong>.</li>
+<li>In <strong>Items</strong>, fill the result for every check. Use <strong>Progress</strong> to find incomplete items.</li>
+<li>Enter relevant details in <strong>Notes</strong>.</li>
+<li>Select <strong>Save</strong>.</li>
+</ol>
+<figure><img src="images/07-record.png" alt="An open punch on a fictional checklist record." width="1092" height="132" loading="lazy"><figcaption>An open punch on a fictional checklist record.</figcaption></figure>
+<h3 id="raise-or-close-a-punch-item">Raise or close a punch item</h3>
+<ol>
+<li>In <strong>Punch list</strong>, select <strong>Add punch</strong>.</li>
+<li>Fill <strong>Description</strong>.</li>
+<li>Choose <strong>Priority</strong>. Choose <strong>A - Blocker / safety</strong>, <strong>B - Before handover</strong> or <strong>C - Deferred / minor</strong>.</li>
+<li>Choose <strong>Status</strong> from <strong>Open</strong>, <strong>In progress</strong>, <strong>Closed</strong> or <strong>Deferred</strong>.</li>
+<li>Check <strong>Raised</strong> and <strong>Owner</strong>.</li>
+<li>Select <strong>Save</strong>. Use <strong>Edit</strong>, <strong>Delete</strong> or <strong>Close</strong> on the row as appropriate.</li>
+</ol>
+<figure><img src="images/07-punch.png" alt="The punch item form with priority and status." width="640" height="304" loading="lazy"><figcaption>The punch item form with priority and status.</figcaption></figure>
+<h3 id="submit-and-review-a-record">Submit and review a record</h3>
+<ol>
+<li>Select <strong>Submit for approval</strong> once every item has a result.</li>
+<li>As the reviewer, open the record and check <strong>Approval</strong> and <strong>Audit trail</strong>.</li>
+<li>Select <strong>Approve</strong> and confirm with <strong>Approve</strong> in <strong>Approve record</strong>. To return the record, select <strong>Return for changes</strong>, enter <strong>Comment (required)</strong> and select <strong>Return</strong>.</li>
+<li>Use <strong>Print / PDF</strong> when you need a copy.</li>
+</ol>
+<h2 id="what-happens-next">What happens next</h2>
+<p>A submitted record locks. In users mode a different person must approve it. After approval, you can still use <strong>Close</strong> on an <strong>Open</strong> or <strong>In progress</strong> punch. Open punches that match the rostered site and area feed the handover.</p>
+<p>The server records approval decisions and the people who make them in <strong>Approval</strong> and <strong>Audit trail</strong>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Fill a result on every item before submitting.</li>
+<li>Use the record&#x27;s own <strong>Approval</strong> section for a checklist. The <strong>Approvals</strong> sidebar page handles documents.</li>
+</ul>
+<p>Next: <a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html" aria-current="page">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Readings and logs in the Logentra OS user guide.">
+<title>Readings and logs | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="readings-and-logs">Readings and logs</h1>
+<p>Set limits, enter readings and explain values that fall outside the limits.</p>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>Operators with the technician role can log readings and annotate points. Supervisors and admins can configure equipment and work order rules. In open mode, you can do all the steps.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Know the equipment tag, the units and the limits for each reading. Open <strong>Logs</strong> to reach <strong>Log book</strong>.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="set-parameters-and-limits">Set parameters and limits</h3>
+<ol>
+<li>In <strong>Equipment</strong>, choose <strong>Logs params</strong> for the row. You can also select <strong>Edit parameters / limits</strong> on <strong>Log book</strong>.</li>
+<li>Select <strong>Add parameter</strong>.</li>
+<li>Enter <strong>Key</strong>, <strong>Label</strong> and <strong>Unit</strong>.</li>
+<li>Set <strong>Min</strong> and <strong>Max</strong> if you use limits. A blank bound leaves that side open.</li>
+<li>Select <strong>Save</strong>.</li>
+</ol>
+<figure><img src="images/03-parameters.png" alt="The log parameters dialog for P-101." width="640" height="407" loading="lazy"><figcaption>The log parameters dialog for P-101.</figcaption></figure>
+<p>Use <strong>Remove</strong> to delete a parameter. <strong>Save as defaults for Pump</strong> stores the setup for the Pump category. <strong>Load Pump defaults</strong> copies saved settings to the item you are editing when that preset exists. <strong>Cancel</strong> closes the dialog.</p>
+<h3 id="enter-a-reading">Enter a reading</h3>
+<ol>
+<li>Choose the tag in <strong>Equipment</strong> on <strong>Log book</strong>.</li>
+<li>Check <strong>Date</strong> and <strong>Time</strong> in <strong>New entry</strong>.</li>
+<li>Fill <strong>Entered by</strong> when applicable.</li>
+<li>Enter values in the parameter fields. The fields show the bounds.</li>
+<li>Enter <strong>Remarks</strong> if needed.</li>
+<li>Select <strong>Save entry</strong>.</li>
+</ol>
+<figure><img src="images/03-entry.png" alt="A new logbook entry for a pump reading." width="1092" height="237" loading="lazy"><figcaption>A new logbook entry for a pump reading.</figcaption></figure>
+<p>Read <strong>History</strong> under the form. Values outside the limits appear in bold red. An asterisk shows a value has a note. Larger or access-scoped installations can show history in pages. Use <strong>Print / PDF</strong> to print or <strong>View trends</strong> to review a chart.</p>
+<figure><img src="images/03-history.png" alt="A red value in the reading history." width="1092" height="490" loading="lazy"><figcaption>A red value in the reading history.</figcaption></figure>
+<h3 id="add-a-note-in-trends">Add a note in Trends</h3>
+<ol>
+<li>Open <strong>Trends</strong>.</li>
+<li>Choose your equipment, parameter and date range.</li>
+<li>Select a chart point.</li>
+<li>Select <strong>Add annotation</strong> if the point has no note.</li>
+<li>Enter <strong>Cause</strong> and <strong>Action taken</strong>.</li>
+<li>Check <strong>Initials / name</strong> and <strong>Timestamp</strong>.</li>
+<li>Select <strong>Save</strong>. When editing a note, <strong>Delete note</strong> removes it.</li>
+</ol>
+<figure><img src="images/03-trends.png" alt="The vibration chart with two points over the limit." width="1140" height="635" loading="lazy"><figcaption>The vibration chart with two points over the limit.</figcaption></figure>
+<figure><img src="images/03-annotation.png" alt="The annotation form for a point on a trend." width="640" height="353" loading="lazy"><figcaption>The annotation form for a point on a trend.</figcaption></figure>
+<p>An out-of-range point without a note is unacknowledged. Use <strong>Out-of-range alerts</strong> and <strong>Recent alerts</strong> on <strong>Dashboard</strong> to find these points.</p>
+<h3 id="set-an-automatic-work-order-rule">Set an automatic work order rule</h3>
+<ol>
+<li>Open <strong>Work orders</strong>.</li>
+<li>Select <strong>Auto-create rules</strong>. You need <code>workorders.assign</code>.</li>
+<li>Choose <strong>Equipment (blank = any)</strong>.</li>
+<li>Set <strong>Parameter key (blank = any)</strong>.</li>
+<li>Choose <strong>Priority</strong>.</li>
+<li>Enter <strong>Cooldown (minutes)</strong> and <strong>Title template</strong>.</li>
+<li>Tick <strong>Enable this rule</strong> if you want the rule active.</li>
+<li>Select <strong>Add rule</strong>.</li>
+</ol>
+<figure><img src="images/03-auto-rules.png" alt="The rule form with equipment and parameter filters." width="1140" height="430" loading="lazy"><figcaption>The rule form with equipment and parameter filters.</figcaption></figure>
+<p>Rules start off by default on a fresh installation. Use <strong>Enable</strong>, <strong>Disable</strong> or <strong>Delete</strong> on an existing rule.</p>
+<h3 id="import-a-table">Import a table</h3>
+<ol>
+<li>Open <strong>Import</strong>.</li>
+<li>Choose <strong>Equipment rows</strong>, <strong>Log readings</strong> or <strong>Template items (rows of a record template)</strong> in <strong>What are you importing?</strong>.</li>
+<li>For readings, choose Long or Wide in <strong>Log layout</strong>. Long means one parameter value per row. Wide means one row with several parameter columns.</li>
+<li>Select <strong>Choose file</strong> to load a CSV or XLSX file from your computer. <strong>Blank import templates</strong> provides examples.</li>
+<li>Match the input columns in <strong>Column mapping</strong>.</li>
+<li>Select <strong>Import</strong> when the preview looks right.</li>
+<li>Use <strong>Import another file</strong> to repeat.</li>
+</ol>
+<figure><img src="images/03-import.png" alt="Import preview with column mapping for a fictional tag." width="1140" height="567" loading="lazy"><figcaption>Import preview with column mapping for a fictional tag.</figcaption></figure>
+<h2 id="what-happens-next">What happens next</h2>
+<p>The browser reads the import file. Saved readings are available in <strong>Log book</strong> and <strong>Trends</strong>. A new out-of-range reading can create a task if it matches an enabled work order rule.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Use the unit beside the parameter field.</li>
+<li>Check the time zone and entry time before saving.</li>
+<li>Add a note from <strong>Trends</strong> if you want to acknowledge a chart point. A general <strong>Remarks</strong> entry has a different purpose.</li>
+</ul>
+<p>Next: <a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html" aria-current="page">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

@@ -47,6 +47,7 @@ def test_external_css(source):
 
 
 def test_site_assets():
+    assert (SITE / "guide/index.html").is_file()
     fonts = SITE / "assets/fonts"
     assert {item.name for item in fonts.glob("OFL-*.txt")} == {
         "OFL-barlow.txt", "OFL-barlow-condensed.txt", "OFL-ibm-plex-mono.txt",
@@ -226,4 +227,24 @@ def test_site_browser(site_origin):
             assert no_js.goto(site_origin + "/Logentra-OS/foo/bar").status == 404
         assert stylesheet.value.status in (200, 304)
         assert all(url.startswith(site_origin + "/Logentra-OS/") for url in requests)
+        browser.close()
+
+
+@pytest.mark.skipif(os.getenv("PLAYWRIGHT_SKIP") == "1", reason="PLAYWRIGHT_SKIP=1")
+def test_guide_at_phone_width(site_origin):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"))
+        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        page.goto(site_origin + "/Logentra-OS/")
+        guide = page.get_by_role("link", name="User guide")
+        expect(guide).to_have_attribute("href", "guide/")
+        assert guide.evaluate("link => !link.target")
+        guide.click()
+        expect(page.get_by_role("heading", name="Logentra OS user guide", exact=True)).to_be_visible()
+        page.get_by_role("main").get_by_role("link", name="Shift log and handover", exact=True).click()
+        expect(page.get_by_role("heading", name="Try it in the demo")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        screenshot = page.get_by_role("img", name="A roster crew in open mode, where members are optional.")
+        screenshot.scroll_into_view_if_needed()
+        assert screenshot.evaluate("image => image.decode().then(() => image.naturalWidth)")
         browser.close()
