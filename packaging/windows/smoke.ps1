@@ -96,6 +96,9 @@ try {
     if (Get-ChildItem $installDir -Filter '*.db' -Recurse -File) {
         throw 'Unexpected database inside the install directory.'
     }
+    if (Get-ChildItem (Join-Path $installDir '_internal\migrations') -Filter '*.pyc' -Recurse -File) {
+        throw 'Migration startup wrote bytecode inside the install directory.'
+    }
 
     $item = @{ id = 'eq_smoke'; values = @{ fld_tag = 'P-101'; fld_category = 'Pump' } }
     Invoke-RestMethod "$url/api/equipment" -Method Post -ContentType 'application/json' `

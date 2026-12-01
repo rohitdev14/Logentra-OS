@@ -11,6 +11,9 @@ from logentra_server.desktop import data_dir, desktop_console, run_desktop
 
 
 def main() -> int:
+    # Alembic loads bundled migration sources via the standard Python loader.
+    if getattr(sys, "frozen", False):
+        sys.dont_write_bytecode = True
     if not sys.stdout.isatty():
         sys.stdout.reconfigure(encoding="utf-8")
     if not sys.stderr.isatty():
