@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 - Added: end-user guide in `docs/guide/` and on the project site, with screenshots from the fictional demo; Help link in the app.
 - Internal: in-process event bus for webhooks and automatic work orders; no change to webhook payloads.
+- Internal extension points for modules, jobs and migrations. Default behaviour is unchanged. Product modules will follow.
 
 ## 0.8.5 – Windows installer beta
 

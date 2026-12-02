@@ -50,6 +50,17 @@ PERMISSIONS: list[str] = [
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 
+
+def permission_names() -> tuple[str, ...]:
+    from logentra_server import modules
+
+    return (*PERMISSIONS, *(permission for manifest in modules.current() for permission in manifest.permissions))
+
+
+def known_permissions() -> frozenset[str]:
+    return frozenset(permission_names())
+
+
 _READ = (
     "equipment.read", "records.read", "templates.read", "readings.read", "workorders.read", "documents.read", "shiftlog.read"
 )
@@ -178,14 +189,14 @@ def parse_bearer(authorization: str | None) -> str | None:
 def _role_perms(role) -> set[str]:
     from logentra_server.utils import loads
     raw = loads(role.permissions, []) or []
-    return {p for p in raw if p in ALL_PERMISSIONS}
+    return set(known_permissions().intersection(raw))
 
 
 def principal_from_user(user, role=None) -> Principal:
     role = role or user.role
     perms = _role_perms(role) if role else set()
     if role and role.name == "admin":
-        perms = set(ALL_PERMISSIONS)
+        perms = set(known_permissions())
     return Principal(
         mode="user",
         username=user.username,

@@ -63,31 +63,44 @@ class EventBus:
 
 
 _process_bus: EventBus | None = None
+_process_modules: tuple | None = None
+_test_bus: EventBus | None = None
 _bus_lock = Lock()
 
 
 def get_bus() -> EventBus:
     """Return the process bus, initializing core subscriptions once."""
-    global _process_bus
+    from logentra_server import modules
+
+    global _process_bus, _process_modules
     with _bus_lock:
-        if _process_bus is None:
+        if _test_bus is not None:
+            return _test_bus
+    enabled = modules.current()
+    with _bus_lock:
+        if _test_bus is not None:
+            return _test_bus
+        if _process_bus is None or _process_modules is not enabled:
             from logentra_server.subscribers import register_core
 
             bus = EventBus()
             register_core(bus)
+            for manifest in enabled:
+                if manifest.register_subscribers:
+                    manifest.register_subscribers(bus)
             bus._frozen = True
-            _process_bus = bus
+            _process_bus, _process_modules = bus, enabled
         return _process_bus
 
 
 @contextmanager
 def use_bus(bus: EventBus) -> Iterator[None]:
     """Temporarily replace the process bus for a test."""
-    global _process_bus
+    global _test_bus
     with _bus_lock:
-        previous, _process_bus = _process_bus, bus
+        previous, _test_bus = _test_bus, bus
     try:
         yield
     finally:
         with _bus_lock:
-            _process_bus = previous
+            _test_bus = previous

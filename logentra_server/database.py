@@ -58,11 +58,19 @@ def make_session_factory(engine, *, timezone: str = "UTC") -> sessionmaker[Sessi
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True, info={"timezone": timezone})
 
 
-def alembic_config(url: str | None = None):
+def alembic_config(url: str | None = None, *, settings: Settings | None = None):
     from alembic.config import Config
 
+    from logentra_server import modules
+
+    enabled = modules.load(settings) if settings is not None else modules.current()
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    locations = [ROOT / "migrations" / "versions"]
+    locations.extend(manifest.versions_path.resolve() for manifest in enabled if manifest.versions_path is not None)
+    cfg.set_main_option("path_separator", "newline")
+    cfg.set_main_option("version_locations", "\n".join(str(path).replace("%", "%%") for path in locations))
+    cfg.attributes["module_metadata"] = tuple(manifest.metadata for manifest in enabled if manifest.metadata is not None)
     if url:
         # alembic.ini interpolation — keep a driver URL in attributes too
         cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
@@ -70,34 +78,41 @@ def alembic_config(url: str | None = None):
     return cfg
 
 
-def migration_revisions(engine) -> tuple[tuple[str, ...], str]:
-    from alembic.migration import MigrationContext
+def migration_heads(*, settings: Settings | None = None) -> frozenset[str]:
     from alembic.script import ScriptDirectory
 
-    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    scripts = ScriptDirectory.from_config(alembic_config(settings=settings))
+    # Alembic omits heads already implied by another head's depends_on.
+    return frozenset(scripts.get_heads(consider_depends_on=True))
+
+
+def migration_revisions(engine, *, settings: Settings | None = None) -> tuple[frozenset[str], frozenset[str]]:
+    from alembic.migration import MigrationContext
+
+    heads = migration_heads(settings=settings)
     database = engine.url.database
     # SQLite would create a file on connect even when we're only inspecting it.
     if (engine.dialect.name == "sqlite" and database and database != ":memory:"
             and not engine.url.query.get("uri") and not Path(database).exists()):
-        return (), head
+        return frozenset(), heads
     with engine.connect() as conn:
-        return MigrationContext.configure(conn).get_current_heads(), head
+        return frozenset(MigrationContext.configure(conn).get_current_heads()), heads
 
 
-def require_current_revision(engine) -> None:
-    current, head = migration_revisions(engine)
-    if current != (head,):
+def require_current_revision(engine, *, settings: Settings | None = None) -> None:
+    current, heads = migration_revisions(engine, settings=settings)
+    if current != heads:
         raise MigrationRequired(
-            f"Database revision is {', '.join(current) or 'uninitialized'} (expected {head}). "
+            f"Database revision is {', '.join(sorted(current)) or 'uninitialized'} (expected {', '.join(sorted(heads))}). "
             "Run python run.py migrate before starting Logentra OS."
         )
 
 
-def run_migrations(engine, *, timezone: str | None = None) -> None:
+def run_migrations(engine, *, timezone: str | None = None, settings: Settings | None = None) -> None:
     """Apply Alembic migrations to `engine`.
 
     Pre-Alembic v0.3 databases (tables exist, no alembic_version) are
-    stamped at 0001_initial and then upgraded to head.
+    stamped at 0001_initial and then upgraded to the configured heads.
     """
     from alembic import command
 
@@ -115,17 +130,17 @@ def run_migrations(engine, *, timezone: str | None = None) -> None:
     try:
         insp = inspect(engine)
         tables = set(insp.get_table_names())
-        cfg = alembic_config(url)
         if "alembic_version" not in tables and "equipment" in tables:
+            cfg = alembic_config(url, settings=settings)
             with engine.begin() as conn:
                 cfg.attributes["connection"] = conn
                 command.stamp(cfg, "0001_initial")
 
-        cfg = alembic_config(url)
+        cfg = alembic_config(url, settings=settings)
         if timezone is None:
             from logentra_server.config import load_settings
 
-            timezone = load_settings().timezone
+            timezone = (settings or load_settings()).timezone
         cfg.attributes["install_timezone"] = timezone
         with engine.connect() as conn:
             if conn.dialect.name == "sqlite":
@@ -134,7 +149,7 @@ def run_migrations(engine, *, timezone: str | None = None) -> None:
                 conn.exec_driver_sql("BEGIN IMMEDIATE")
             cfg.attributes["connection"] = conn
             try:
-                command.upgrade(cfg, "head")
+                command.upgrade(cfg, "heads")
                 if conn.dialect.name == "sqlite" and conn.exec_driver_sql("PRAGMA foreign_key_check").first():
                     raise RuntimeError("Migration left invalid SQLite foreign keys")
                 conn.commit()
@@ -151,16 +166,16 @@ def run_migrations(engine, *, timezone: str | None = None) -> None:
                 lock_conn.close()
 
 
-def init_db(engine, *, timezone: str | None = None) -> None:
+def init_db(engine, *, timezone: str | None = None, settings: Settings | None = None) -> None:
     from logentra_server import models  # noqa: F401 — register models
 
-    run_migrations(engine, timezone=timezone)
+    run_migrations(engine, timezone=timezone, settings=settings)
     with engine.begin() as conn:
         conn.execute(text("SELECT 1"))
 
 
 def prepare_database(engine, settings: Settings) -> None:
     if settings.auto_migrate == "on":
-        init_db(engine, timezone=settings.timezone)
+        init_db(engine, timezone=settings.timezone, settings=settings)
     else:
-        require_current_revision(engine)
+        require_current_revision(engine, settings=settings)

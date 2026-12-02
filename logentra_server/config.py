@@ -32,6 +32,11 @@ class MqttConfig(BaseModel):
     topic_pattern: str = "logentra/{tag}/{parameter}"
 
 
+class ModulesConfig(BaseModel):
+    enabled: list[str] = Field(default_factory=list)
+    search_paths: list[Path] = Field(default_factory=list)
+
+
 class OutboundWebhookConfig(BaseModel):
     url: str
     events: list[str] = Field(default_factory=lambda: ["out_of_range"])
@@ -84,6 +89,7 @@ class Settings(BaseModel):
     bootstrap_admin_username: str = ""
     bootstrap_admin_password: str = ""
     bootstrap_equipment_cap: int = 1500
+    modules: ModulesConfig = Field(default_factory=ModulesConfig)
     mqtt: MqttConfig = Field(default_factory=MqttConfig)
     outbound_webhooks: list[OutboundWebhookConfig] = Field(default_factory=list)
     db_pool_size: int = Field(5, ge=1, le=100)
@@ -214,6 +220,10 @@ def apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
         raw = env_value(*names)
         if raw is not None:
             out[key] = _cast(kind, raw)
+    for field, name in (("enabled", "LOGENTRA_MODULES"), ("search_paths", "LOGENTRA_MODULES_PATH")):
+        raw = env_value(name)
+        if raw is not None:
+            out["modules"] = {**(out.get("modules") or {}), field: _cast("list", raw)}
     mqtt_on = env_value("LOGENTRA_MQTT_ENABLED", "LOGBOOK_MQTT_ENABLED")
     mqtt_host = env_value("LOGENTRA_MQTT_HOST", "LOGBOOK_MQTT_HOST")
     mqtt_port = env_value("LOGENTRA_MQTT_PORT", "LOGBOOK_MQTT_PORT")

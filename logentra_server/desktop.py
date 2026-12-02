@@ -151,11 +151,10 @@ def existing_instance(read_file, probe):
     return None
 
 
-def migration_head() -> str:
-    from alembic.script import ScriptDirectory
-    from logentra_server.database import alembic_config
+def migration_head() -> frozenset[str]:
+    from logentra_server.database import migration_heads
 
-    return ScriptDirectory.from_config(alembic_config()).get_current_head()
+    return migration_heads()
 
 
 def backup_before_migration(db_path: Path, backups_dir: Path, version: str, now: datetime, *, head=None):
@@ -165,9 +164,9 @@ def backup_before_migration(db_path: Path, backups_dir: Path, version: str, now:
         has_revision = source.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alembic_version'"
         ).fetchone()
-        if has_revision and source.execute("SELECT version_num FROM alembic_version").fetchall() == [
-            (head or migration_head(),)
-        ]:
+        current = {row[0] for row in source.execute("SELECT version_num FROM alembic_version")} if has_revision else set()
+        expected = {head} if isinstance(head, str) else head if head is not None else migration_head()
+        if has_revision and current == expected:
             return None
 
         backups_dir.mkdir(parents=True, exist_ok=True)

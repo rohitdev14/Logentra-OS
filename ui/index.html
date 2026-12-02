@@ -1216,6 +1216,7 @@ body.login-open .app { display: none; }
         <button type="button" data-view="trends"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="lbl">Trends</span></button>
         <button type="button" data-view="logbook"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="lbl">Logs</span></button>
         <button type="button" data-view="records"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="lbl">Records</span></button>
+        <div id="module-nav-operations" style="display:contents"></div>
       </nav>
       <div class="nav-label">Admin</div>
       <nav class="nav" aria-label="Admin">
@@ -1225,6 +1226,7 @@ body.login-open .app { display: none; }
         <button type="button" data-view="import"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg><span class="lbl">Import</span></button>
         <button type="button" data-view="rosters" data-need-perm="shifts.manage"><span class="icon" aria-hidden="true">▦</span><span class="lbl">Shifts &amp; rosters</span></button>
         <button type="button" data-view="backup"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span class="lbl">Backup</span></button>
+        <div id="module-nav-admin" style="display:contents"></div>
       </nav>
       <div class="sidebar-foot">
         <div class="avatar a-mc" id="who-avatar">•</div>
@@ -1841,6 +1843,65 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
 
   global.LogbookAPI = api;
 })(typeof window !== "undefined" ? window : globalThis);
+
+(function (global) {
+  "use strict";
+
+  const renderers = new Map();
+  const scripts = new Map();
+
+  function register(view, renderFn) {
+    if (typeof renderFn !== "function" || renderers.has(view)) {
+      throw new Error("Invalid or duplicate module view: " + view);
+    }
+    renderers.set(view, renderFn);
+  }
+
+  function loadScript(src, refresh) {
+    if (!scripts.has(src)) {
+      const script = document.createElement("script");
+      script.src = src;
+      scripts.set(src, "loading");
+      script.onload = () => {
+        scripts.set(src, "loaded");
+        refresh();
+      };
+      script.onerror = () => {
+        scripts.set(src, "failed");
+        refresh();
+      };
+      document.head.append(script);
+    }
+    return scripts.get(src);
+  }
+
+  function mount(items, views, refresh) {
+    const operations = document.getElementById("module-nav-operations");
+    const admin = document.getElementById("module-nav-admin");
+    operations.replaceChildren();
+    admin.replaceChildren();
+
+    for (const item of items || []) {
+      if (Object.hasOwn(views, item.view) || (item.slot !== "operations" && item.slot !== "admin")) continue;
+      const slot = item.slot === "operations" ? operations : admin;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.act = "goto";
+      button.dataset.view = item.view;
+      button.dataset.needPerm = item.permission;
+      button.textContent = item.label;
+      slot.append(button);
+
+      const sameModule = typeof item.script === "string" && item.script.startsWith("/modules/" + item.name + "/");
+      const validScript = sameModule && /^\/modules\/[a-z][a-z0-9_]*\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.js$/.test(item.script);
+      const status = validScript ? loadScript(item.script, refresh) : "";
+      views[item.view] = renderers.get(item.view) || (() => status === "loading"
+        ? "<p>Loading page…</p>" : "<p>This page is unavailable.</p>");
+    }
+  }
+
+  global.LogentraModules = { register, mount };
+})(window);
 
 /* Logbook — Equipment, records, and work orders with a local database/API. */
 (function () {
@@ -2933,6 +2994,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     };
     if (v4 && v4.views) Object.assign(views, v4.views);
     Object.assign(views, window.LogentraQR?.views || {}, window.LogentraShifts?.views || {});
+    window.LogentraModules.mount(state.modules, views, renderSoon);
     const groupMap = { handoverDetail: "handover", shiftHistory: "shiftLog", qrTags: "equipment", recordEdit: "records", woDetail: "workorders", woNew: "workorders", woRules: "workorders", approvalDetail: "approvals" };
     const missingZones = state.meta.sitesMissingTimezone || [];
     const showNotice = window.LogbookAPI && state.auth_mode === "users" && missingZones.length &&

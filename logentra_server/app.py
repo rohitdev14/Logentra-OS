@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from logentra_server.auth import Principal, make_auth_dependency
+from logentra_server.auth import Principal, make_auth_dependency, permission_names
 from logentra_server.branding import PRODUCT_NAME, RELEASE_LABEL
 from logentra_server.schemas import ReplayIn, SyncBody, WebhookIn
 from sqlalchemy import text
@@ -23,12 +23,13 @@ from sqlalchemy.orm.exc import StaleDataError
 from logentra_server.export_safety import safe_cell
 from logentra_server.http_security import HTTPSecurity, read_request_body, read_upload
 
-from logentra_server import authz, records as record_service
+from logentra_server import authz, modules, records as record_service
 from logentra_server import __version__, demo, events, handovers as handover_service, migrate, mqtt_worker, seed, service
 from logentra_server.routers import auth_users, documents, handovers, qr, readings, shift_log, shifts, work_orders
 from logentra_server.config import Settings, load_settings
 from logentra_server.bus import get_bus
 from logentra_server.database import make_engine, make_session_factory, prepare_database
+from logentra_server.jobs import JobRegistry
 from logentra_server.models import (
     AuditLog,
     Document,
@@ -62,23 +63,25 @@ def _backend_name(url: str) -> str:
 
 @contextmanager
 def background_jobs(settings: Settings, session_factory):
+    registry = JobRegistry()
+    registry.register("webhook_delivery", lambda sessions, config: events.DeliveryWorker(sessions, config))
+    registry.register("handover_escalation", lambda sessions, config: handover_service.EscalationWorker(sessions))
+    for manifest in modules.load(settings):
+        for name, factory in manifest.jobs.items():
+            registry.register(f"{manifest.name}.{name}", factory)
     with ExitStack() as cleanup:
-        delivery = events.DeliveryWorker(session_factory, settings)
-        delivery.start()
-        cleanup.callback(delivery.stop)
-        escalation = handover_service.EscalationWorker(session_factory)
-        escalation.start()
-        cleanup.callback(escalation.stop)
+        running = registry.start(cleanup, session_factory, settings)
         mqtt_client, mqtt_connected = mqtt_worker.start_mqtt(settings, session_factory)
         if mqtt_client is not None:
             cleanup.callback(mqtt_client.loop_stop)
             cleanup.callback(mqtt_client.disconnect)
-        yield delivery, mqtt_connected
+        yield running["webhook_delivery"], mqtt_connected
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    get_bus()
     settings = settings or load_settings()
+    enabled_modules = modules.load(settings)
+    get_bus()
     attachment_storage = LocalStorage(settings.attachments_dir)
     attachment_storage.initialize()
     engine = make_engine(
@@ -254,7 +257,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     manage_hooks = perm("webhooks.manage")
     read_audit = perm("audit.read")
 
-    app.include_router(auth_users.build_router(get_db, get_principal, settings))
+    auth_router = auth_users.build_router(get_db, get_principal, settings)
+    if enabled_modules:
+        # Extend the catalogue at composition time while preserving the core router.
+        catalogue_path = "/api/auth/permissions"
+        auth_router.routes[:] = [route for route in auth_router.routes if route.path != catalogue_path]
+
+        @auth_router.get(catalogue_path, tags=["auth"], summary="Catalogue of permission strings")
+        def list_permissions(principal: Principal = Depends(get_principal)):
+            return {"permissions": list(permission_names())}
+
+    app.include_router(auth_router)
     app.include_router(qr.build_router(get_db, get_principal, settings, attachment_storage))
     app.include_router(shifts.build_router(get_db, get_principal))
     app.include_router(shift_log.build_router(get_db, get_principal, settings, attachment_storage))
@@ -262,6 +275,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(work_orders.build_router(get_db, get_principal, settings, attachment_storage))
     app.include_router(readings.build_router(get_db, perm, settings, actor_name))
     app.include_router(documents.build_router(get_db, get_principal, settings, attachment_storage))
+
+    def module_dependency(prefix, policies):
+        def check(request: Request, principal: Principal = Depends(get_principal)):
+            path = prefix + request.scope["route"].path
+            policy = policies.get((request.method, path))
+            if policy is None:
+                raise HTTPException(403, "No module route policy")
+            authz.require_route(principal, request.method, path, *policy.permissions, scoped=policy.scoped)
+            if policy.any_of:
+                authz.require_any(principal, *policy.any_of)
+
+        return Depends(check)
+
+    for manifest in enabled_modules:
+        if manifest.router_factory:
+            router = manifest.router_factory(get_db, get_principal, settings, attachment_storage)
+            mounted = {
+                (method, manifest.api_prefix + route.path)
+                for route in router.routes for method in route.methods
+            }
+            if mounted != manifest.route_policies.keys():
+                raise ValueError(f"Mounted routes do not match policies for {manifest.name}")
+            app.include_router(router, prefix=manifest.api_prefix,
+                               dependencies=[module_dependency(manifest.api_prefix, manifest.route_policies)])
+        elif manifest.route_policies:
+            raise ValueError(f"Module {manifest.name} declares policies without a router")
+        if manifest.assets_path:
+            app.mount(manifest.assets_prefix, StaticFiles(directory=manifest.assets_path),
+                      name=f"module-assets-{manifest.name}")
 
     # -------------- bootstrap / catalog --------------
     @app.get("/api/bootstrap", tags=["catalog"], summary="Full app state (UI-compatible)", dependencies=perm("equipment.read", scoped=True))
@@ -284,6 +326,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if total:
                     state["meta"][total] = 0
         state["me"] = principal.to_public()
+        state["modules"] = modules.navigation(principal)
         state["auth_mode"] = (settings.auth_mode or "open").lower()
         return state
 

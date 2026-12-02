@@ -58,9 +58,8 @@ separate bus, register handlers and install it temporarily with `use_bus`.
 Audit writes and worker scheduling stay in their existing paths. The bus has
 synchronous, in-transaction subscribers only.
 
-## Coming in prompt 15
+## Module subscribers
 
-Module manifests and registration will let modules contribute subscribers,
-API routes and permissions, UI slots, scheduled jobs, migrations, demo seeds
-and guide hooks. The escalation worker will be the first scheduled-job user.
-A test-only sample module will exercise the extension points.
+Enabled modules register subscribers during bus initialization, after core.
+Their handlers use the same synchronous, in-transaction dispatch.
+See [Extension modules](modules.md).

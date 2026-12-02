@@ -23,7 +23,8 @@ if config.config_file_name is not None:
     except Exception:
         pass
 
-target_metadata = Base.metadata
+module_metadata = config.attributes.get("module_metadata", ())
+target_metadata = [Base.metadata, *module_metadata] if module_metadata else Base.metadata
 
 
 def _url() -> str:

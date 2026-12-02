@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from logentra_server.auth import BUILTIN_ROLES, hash_password
+from logentra_server import modules
+from logentra_server.auth import BUILTIN_ROLES, hash_password, permission_names
 from logentra_server.models import ApprovalRoute, ApprovalRouteStep, Role, User
 from logentra_server.utils import dumps, uid, utcnow_iso
 
@@ -13,7 +14,10 @@ def ensure_builtin_roles(db: Session) -> dict[str, Role]:
     out: dict[str, Role] = {}
     for name, (desc, perms) in BUILTIN_ROLES.items():
         row = db.query(Role).filter(Role.name == name).one_or_none()
-        payload = dumps(list(perms))
+        grants = permission_names() if name == "admin" else (
+            *perms, *(permission for manifest in modules.current() for permission in manifest.role_grants.get(name, ())),
+        )
+        payload = dumps(list(grants))
         if row is None:
             row = Role(
                 id=uid("role"),

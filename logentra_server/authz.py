@@ -7,7 +7,7 @@ from sqlalchemy import or_
 from logentra_server.models import (
     Annotation, Document, DocumentApprovalStep, Equipment, Punch, QREntry, Reading, Record, Role, Site, User, WorkOrder,
 )
-from logentra_server.route_policies import ROUTE_POLICIES
+from logentra_server.route_policies import policy_for
 from logentra_server.shift_models import Handover, Shift, ShiftLogEntry
 
 GLOBAL_PERMISSIONS = frozenset({"users.manage", "settings.manage", "audit.read", "webhooks.manage", "templates.write"})
@@ -24,7 +24,7 @@ def require(principal, *permissions, scoped=False):
 
 def require_route(principal, method, path, *permissions, scoped=False):
     """Apply declared requirements alongside the existing dependency arguments."""
-    policy = ROUTE_POLICIES.get((method, path))
+    policy = policy_for(method, path)
     if policy is None:
         return require(principal, *permissions, scoped=scoped)
     requirements = tuple(dict.fromkeys((*permissions, *policy.permissions)))

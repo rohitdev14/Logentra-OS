@@ -357,6 +357,11 @@ def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str 
         actor="Amir Rahman",
     )
 
+    from logentra_server.modules import DemoContext, current
+
+    for manifest in current():
+        if manifest.seed_demo:
+            manifest.seed_demo(DemoContext(db, storage, actor, user_id, tuple(row["id"] for row in state["equipment"])))
     service.set_setting(db, "demo", "1")
     db.commit()
     return {"ok": True, "readings": result["added"], "at": now}

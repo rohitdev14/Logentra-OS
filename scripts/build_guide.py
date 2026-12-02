@@ -77,12 +77,16 @@ def read_page(path: Path) -> Page:
 
 
 class Guide:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, module_pages: tuple[Path, ...] = ()):
         self.root = root.resolve()
         self.source = self.root / "docs/guide"
         self.pages = {path.name: read_page(path) for path in sorted(self.source.glob("*.md"))}
         if "README.md" not in self.pages:
             raise GuideError("Missing guide README.md")
+        for path in module_pages:
+            if path.suffix != ".md" or path.name in self.pages:
+                raise GuideError(f"Invalid or duplicate module guide page: {path.name}")
+            self.pages[path.name] = read_page(path.resolve())
         self.images: dict[Path, bytes] = {}
 
     def link(self, page: Page, url: str) -> str:
@@ -95,7 +99,7 @@ class Guide:
             raise GuideError(f"Unsupported local link: {url}")
         fragment = unquote(parsed.fragment)
         target = (self.source / unquote(parsed.path)).resolve() if parsed.path else page.path
-        if target.parent == self.source and target.name in self.pages:
+        if target.name in self.pages and (target.parent == self.source or target == page.path):
             if fragment and fragment not in self.pages[target.name].anchors:
                 raise GuideError(f"Missing anchor: {url}")
             prefix = filename(target.name) if parsed.path else ""
@@ -319,9 +323,22 @@ def sync_output(output: Path, files: dict[Path, bytes], *, check: bool) -> list[
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Check committed output without writing")
+    parser.add_argument("--output", type=Path, help="Write to a separate guide directory")
+    parser.add_argument("--include-modules", action="store_true", help="Include enabled modules from Logentra settings")
     args = parser.parse_args()
+    if args.include_modules and args.output is None:
+        parser.error("--include-modules requires --output")
     try:
-        changes = sync_output(ROOT / "site/guide", Guide(ROOT).build(), check=args.check)
+        module_pages = ()
+        if args.include_modules:
+            if str(ROOT) not in sys.path:
+                sys.path.insert(0, str(ROOT))
+            from logentra_server import modules
+            from logentra_server.config import load_settings
+
+            module_pages = tuple(page for manifest in modules.load(load_settings()) for page in manifest.guide_pages)
+        changes = sync_output(args.output or ROOT / "site/guide", Guide(ROOT, module_pages=module_pages).build(),
+                              check=args.check)
     except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1

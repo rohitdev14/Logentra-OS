@@ -42,14 +42,14 @@ def _migrate(argv: list[str]) -> int:
     engine = create_engine(url, hide_parameters=True) if args.check else make_engine(url)
     try:
         if not args.check:
-            run_migrations(engine, timezone=settings.timezone)
-        current, head = migration_revisions(engine)
+            run_migrations(engine, timezone=settings.timezone, settings=settings)
+        current, heads = migration_revisions(engine, settings=settings)
     finally:
         engine.dispose()
-    print(f"Current revision: {', '.join(current) or 'uninitialized'}")
+    print(f"Current revision: {', '.join(sorted(current)) or 'uninitialized'}")
     if args.check:
-        print(f"Head revision: {head}")
-    return int(current != (head,))
+        print(f"Head revision: {', '.join(sorted(heads))}")
+    return int(current != heads)
 
 
 def _create_admin(argv: list[str]) -> int:
@@ -172,7 +172,7 @@ def _serve_http(settings: Settings, args: argparse.Namespace, *, host: str, port
         if settings.auto_migrate == "off":
             engine = make_engine(settings.sqlalchemy_url)
             try:
-                require_current_revision(engine)
+                require_current_revision(engine, settings=settings)
             finally:
                 engine.dispose()
     elif not settings.demo_mode:

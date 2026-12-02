@@ -215,3 +215,32 @@ ROUTE_POLICIES = {
     ('POST', '/api/work-orders/{wid}/transition'): object_policy('work_order', 'transition', 'wid', any_of=('workorders.create', 'workorders.assign', 'workorders.close'), condition='work_order_fields'),
     ('GET', '/tags/print'): authenticated('equipment.read'),
 }
+
+
+def policy_for(method: str, path: str) -> RoutePolicy | None:
+    from logentra_server import modules
+
+    key = method, path
+    if key in ROUTE_POLICIES:
+        return ROUTE_POLICIES[key]
+    for manifest in modules.current():
+        if key in manifest.route_policies:
+            return manifest.route_policies[key]
+        if manifest.assets_path and key in _asset_policies(manifest):
+            return PUBLIC
+    return None
+
+
+def all_route_policies() -> dict[tuple[str, str], RoutePolicy]:
+    from logentra_server import modules
+
+    policies = dict(ROUTE_POLICIES)
+    for manifest in modules.current():
+        policies.update(manifest.route_policies)
+        if manifest.assets_path:
+            policies.update(_asset_policies(manifest))
+    return policies
+
+
+def _asset_policies(manifest):
+    return {(method, manifest.assets_prefix): PUBLIC for method in ("GET", "HEAD")}

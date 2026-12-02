@@ -83,3 +83,8 @@ mqtt:
 #   - url: https://example.com/hook
 #     events: [out_of_range]
 #     secret: ""
+
+# Optional modules. Enable only packages you trust to run in the server process.
+# modules:
+#   enabled: []
+#   search_paths: []
