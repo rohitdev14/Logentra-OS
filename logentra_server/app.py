@@ -257,6 +257,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     manage_hooks = perm("webhooks.manage")
     read_audit = perm("audit.read")
 
+    module_principal = Depends(get_principal)
     auth_router = auth_users.build_router(get_db, get_principal, settings)
     if enabled_modules:
         # Extend the catalogue at composition time while preserving the core router.
@@ -264,7 +265,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         auth_router.routes[:] = [route for route in auth_router.routes if route.path != catalogue_path]
 
         @auth_router.get(catalogue_path, tags=["auth"], summary="Catalogue of permission strings")
-        def list_permissions(principal: Principal = Depends(get_principal)):
+        def list_permissions(principal: Principal = module_principal):
             return {"permissions": list(permission_names())}
 
     app.include_router(auth_router)
@@ -277,7 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents.build_router(get_db, get_principal, settings, attachment_storage))
 
     def module_dependency(prefix, policies):
-        def check(request: Request, principal: Principal = Depends(get_principal)):
+        def check(request: Request, principal: Principal = module_principal):
             path = prefix + request.scope["route"].path
             policy = policies.get((request.method, path))
             if policy is None:
