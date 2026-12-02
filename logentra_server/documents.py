@@ -9,8 +9,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session, selectinload
 
-from logentra_server import authz
-from logentra_server import events, service
+from logentra_server import authz, service
+from logentra_server.bus import get_bus
+from logentra_server.domain_events import (
+    DocumentApproved, DocumentEvent, DocumentRejected, DocumentReturned, DocumentStepApproved, DocumentSubmitted,
+)
 from logentra_server.auth import Principal
 from logentra_server.config import DEFAULT_ATTACHMENTS_DIR
 from logentra_server.models import (
@@ -168,24 +171,11 @@ def add_comment(
     return row
 
 
-def _fire(db: Session, event: str, doc: Document, extra: dict[str, Any] | None = None) -> None:
-    payload = {
-        "event": event,
-        "at": utcnow_iso(),
-        "document_id": doc.id,
-        "title": doc.title,
-        "status": doc.status,
-        "document_type": doc.document_type,
-        "equipment_id": doc.equipment_id,
-        "record_id": doc.record_id,
-        "work_order_id": doc.work_order_id,
-        "route_id": doc.route_id,
-        "version_id": doc.current_version_id,
-        "locked": bool(doc.locked),
-    }
-    if extra:
-        payload.update(extra)
-    events.enqueue(db, event, payload)
+def _fire(
+    db: Session, event_type: type[DocumentEvent], doc: Document,
+    extra: dict[str, Any] | None = None, *, actor: str, user_id: str | None,
+) -> None:
+    get_bus().publish(db, event_type(doc.id, utcnow_iso(), extra or {}, actor=actor, user_id=user_id))
 
 
 def route_to_dict(route: ApprovalRoute) -> dict[str, Any]:
@@ -729,7 +719,6 @@ def submit_document(
     doc.revision += 1
     doc.updated_at = now
     _instantiate_steps(db, doc, route, ver.id)
-    event = "document.submitted"
     verb = "Resubmitted" if any(s.version_id != ver.id for s in (doc.approval_steps or [])) else "Submitted"
     add_comment(
         db, doc,
@@ -737,7 +726,7 @@ def submit_document(
         kind="system", event="submitted", actor=actor, user_id=user_id, version_id=ver.id,
     )
     service.audit(db, "submit", actor=actor, user_id=user_id, entity_type="document", entity_id=doc.id, detail={"route_id": route.id})
-    _fire(db, event, doc, {"route_name": route.name})
+    _fire(db, DocumentSubmitted, doc, {"route_name": route.name}, actor=actor, user_id=user_id)
     db.commit()
     return _load(db, doc.id) or doc
 
@@ -798,8 +787,9 @@ def approve_document(
             kind="system", event="approved", actor=principal.actor, user_id=principal.user_id,
         )
         service.audit(db, "approve", actor=principal.actor, user_id=principal.user_id, entity_type="document", entity_id=doc.id, detail={"final": True})
-        _fire(db, "document.step_approved", doc, {"step": step_to_dict(step)})
-        _fire(db, "document.approved", doc)
+        _fire(db, DocumentStepApproved, doc, {"step": step_to_dict(step)},
+              actor=principal.actor, user_id=principal.user_id)
+        _fire(db, DocumentApproved, doc, actor=principal.actor, user_id=principal.user_id)
         db.commit()
         return _load(db, doc.id) or doc
     nxt.status = "pending"
@@ -812,7 +802,8 @@ def approve_document(
         kind="system", event="step_approved", actor=principal.actor, user_id=principal.user_id,
     )
     service.audit(db, "approve", actor=principal.actor, user_id=principal.user_id, entity_type="document", entity_id=doc.id, detail={"next": step_label(nxt)})
-    _fire(db, "document.step_approved", doc, {"step": step_to_dict(step), "next_label": step_label(nxt)})
+    _fire(db, DocumentStepApproved, doc, {"step": step_to_dict(step), "next_label": step_label(nxt)},
+          actor=principal.actor, user_id=principal.user_id)
     db.commit()
     return _load(db, doc.id) or doc
 
@@ -839,7 +830,7 @@ def reject_document(db: Session, doc: Document, principal: Principal, *, comment
     doc.updated_at = now
     add_comment(db, doc, body=text, kind="comment", event="rejected", actor=principal.actor, user_id=principal.user_id)
     service.audit(db, "reject", actor=principal.actor, user_id=principal.user_id, entity_type="document", entity_id=doc.id)
-    _fire(db, "document.rejected", doc, {"comment": text})
+    _fire(db, DocumentRejected, doc, {"comment": text}, actor=principal.actor, user_id=principal.user_id)
     db.commit()
     return _load(db, doc.id) or doc
 
@@ -874,7 +865,7 @@ def return_document(db: Session, doc: Document, principal: Principal, *, comment
         kind="comment", event="returned", actor=principal.actor, user_id=principal.user_id,
     )
     service.audit(db, "return", actor=principal.actor, user_id=principal.user_id, entity_type="document", entity_id=doc.id)
-    _fire(db, "document.returned", doc, {"comment": text})
+    _fire(db, DocumentReturned, doc, {"comment": text}, actor=principal.actor, user_id=principal.user_id)
     db.commit()
     return _load(db, doc.id) or doc
 

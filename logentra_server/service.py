@@ -11,7 +11,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from fastapi import HTTPException
 
 from logentra_server import authz
-from logentra_server import events, reading_contract, sitetime
+from logentra_server import reading_contract, sitetime
+from logentra_server.bus import get_bus
+from logentra_server.domain_events import ReadingOutOfRange, ReadingsRecorded
 from logentra_server.models import (
     Annotation,
     Area,
@@ -936,7 +938,8 @@ def ingest_readings(
     created = []
     keyed_results = []
     skipped = []
-    oor_events = []
+    oor_events: list[ReadingOutOfRange] = []
+    identity = {"actor": actor, "user_id": principal.user_id if principal else None, "quiet": not fire_webhooks}
     fields = db.query(FieldDefinition).all()
     tag_field = next((f for f in fields if f.key == "tag"), None)
     now = utcnow_iso()
@@ -1083,7 +1086,9 @@ def ingest_readings(
             keyed_results.append((reading, False))
         created.append(reading)
         if out_of_range(value, param.min_value, param.max_value):
-            oor_events.append((reading, eq.tag, param.label))
+            oor_events.append(ReadingOutOfRange(
+                reading.id, reading.equipment_id, eq.tag, reading.parameter_key, param.label, **identity,
+            ))
     audit(db, "ingest", actor=actor, entity_type="reading", detail={"created": len(created), "skipped": len(skipped), "source": source})
     if db.query(Setting.value).filter_by(key="updated_at").scalar() != now:
         dialect_insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert
@@ -1092,17 +1097,10 @@ def ingest_readings(
             index_elements=[Setting.key], set_={"value": now, "updated_at": now},
             where=Setting.updated_at < now,
         ))
-    hook_results = []
-    auto_wo: list[str] = []
-    if oor_events:
-        if fire_webhooks:
-            for reading, tag, label in oor_events:
-                hook_results.extend(events.enqueue(db, "out_of_range", events.oor_payload(reading, tag, label)))
-        from logentra_server.workorders import maybe_auto_create
-        for reading, tag, label in oor_events:
-            wo = maybe_auto_create(db, reading, tag, label)
-            if wo:
-                auto_wo.append(wo.id)
+    reading_ids = tuple(row.id for row in created)
+    published = get_bus().publish(db, *oor_events, ReadingsRecorded(reading_ids, source, **identity))
+    hook_results = [delivery for batch in published.of("webhooks.outbox") for delivery in batch]
+    auto_wo = published.of("workorders.auto_from_out_of_range")
     results = [
         {"reading": reading_to_dict(db, row, row.equipment.tag), "duplicate": duplicate}
         for row, duplicate in keyed_results
@@ -1114,7 +1112,7 @@ def ingest_readings(
         "skipped": len(skipped),
         "skipped_items": skipped,
         "out_of_range": len(oor_events),
-        "ids": [r.id for r in created],
+        "ids": list(reading_ids),
         "entry_ids": list({r.entry_id for r in created}),
         "webhooks": hook_results,
         "work_orders": auto_wo,

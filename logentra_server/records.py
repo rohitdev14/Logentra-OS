@@ -6,8 +6,9 @@ from datetime import date, datetime, timedelta
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from logentra_server import authz
-from logentra_server import events, service
+from logentra_server import authz, service
+from logentra_server.bus import get_bus
+from logentra_server.domain_events import RecordApproved, RecordPunchClosed, RecordReturned, RecordSubmitted
 from logentra_server.models import AuditLog, Signoff, User
 from logentra_server.sitetime import utc_iso_z
 from logentra_server.utils import loads, uid, utcnow_iso
@@ -89,11 +90,10 @@ def _transition(db, rid, principal, revision, action, comment):
     audit(db, record, status, detail, **actor)
     if action == "approve":
         sign_record(db, record, name, now, **actor)
-    events.enqueue(db, f"record.{status}", {
-        "event": f"record.{status}", "at": now, "record_id": record.id,
-        "equipment_id": record.equipment_id, "status": record.status, "revision": record.revision,
-        "actor": name, **detail,
-    })
+    event_type = {"submitted": RecordSubmitted, "approved": RecordApproved, "returned": RecordReturned}[status]
+    get_bus().publish(db, event_type(
+        record.id, now, record.equipment_id, record.status, record.revision, name, comment, **actor,
+    ))
     db.commit()
     return {**service.record_to_ui(record), "catalogRevision": catalog}
 
@@ -229,12 +229,10 @@ def audit_save(db, record, previous, current, *, actor, user_id):
                 detail["closed"] = {"from": old["closed"], "to": punch["closed"]}
                 if record.status == "approved":
                     name = display_name(db.get(User, user_id) if user_id else None, actor)
-                    events.enqueue(db, "record.punch_closed", {
-                        "event": "record.punch_closed", "at": record.updated_at, "record_id": record.id,
-                        "equipment_id": record.equipment_id, "status": record.status, "revision": record.revision,
-                        "actor": name, "punch_id": identifier, "description": punch["description"],
-                        "closed": punch["closed"],
-                    })
+                    get_bus().publish(db, RecordPunchClosed(
+                        record.id, record.updated_at, record.equipment_id, record.status, record.revision,
+                        name, identifier, punch["description"], punch["closed"], **identity,
+                    ))
             audit(db, record, action, detail, **identity)
     for identifier, old in old_punches.items():
         audit(db, record, "punch_removed", {"punch_id": identifier, "description": old["description"]}, **identity)

@@ -27,6 +27,7 @@ from logentra_server import authz, records as record_service
 from logentra_server import __version__, demo, events, handovers as handover_service, migrate, mqtt_worker, seed, service
 from logentra_server.routers import auth_users, documents, handovers, qr, readings, shift_log, shifts, work_orders
 from logentra_server.config import Settings, load_settings
+from logentra_server.bus import get_bus
 from logentra_server.database import make_engine, make_session_factory, prepare_database
 from logentra_server.models import (
     AuditLog,
@@ -76,6 +77,7 @@ def background_jobs(settings: Settings, session_factory):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    get_bus()
     settings = settings or load_settings()
     attachment_storage = LocalStorage(settings.attachments_dir)
     attachment_storage.initialize()

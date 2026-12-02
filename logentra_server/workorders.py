@@ -6,7 +6,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session, selectinload
 
-from logentra_server import events, service, sitetime
+from logentra_server import service, sitetime
+from logentra_server.bus import get_bus
+from logentra_server.domain_events import WorkOrderClosed, WorkOrderCreated, WorkOrderUpdated
 from logentra_server.models import (
     AutoWorkOrderRule,
     Equipment,
@@ -240,11 +242,9 @@ def create_work_order(
     db.add(wo)
     db.flush()
     service.audit(db, "create", actor=actor, user_id=user_id, entity_type="work_order", entity_id=wo.id, detail={"title": wo.title})
-    if fire_webhooks:
-        payload = {"event": "workorder.created", "at": now, "work_order": to_dict(wo, db, detail=True)}
-        if reading_ts:
-            payload["ts"] = sitetime.utc_iso_z(reading_ts)
-        events.enqueue(db, "workorder.created", payload)
+    get_bus().publish(db, WorkOrderCreated(
+        wo.id, now, wo.source, reading_ts, actor=actor, user_id=user_id, quiet=not fire_webhooks,
+    ))
     if commit:
         db.commit()
         db.refresh(wo)
@@ -314,9 +314,12 @@ def update_work_order(
         wo.assignee_id = data.get("assignee_id") or data.get("assigneeId") or None
     wo.updated_at = now
     service.audit(db, "update", actor=actor, user_id=user_id, entity_type="work_order", entity_id=wo.id)
-    if fire_webhooks:
-        ev = "workorder.closed" if wo.status == "closed" and prev != "closed" else "workorder.updated"
-        events.enqueue(db, ev, {"event": ev, "at": now, "work_order": to_dict(wo, db, detail=True)})
+    identity = {"actor": actor, "user_id": user_id, "quiet": not fire_webhooks}
+    if wo.status == "closed" and prev != "closed":
+        event = WorkOrderClosed(wo.id, now, prev, **identity)
+    else:
+        event = WorkOrderUpdated(wo.id, now, prev, wo.status, **identity)
+    get_bus().publish(db, event)
     db.commit()
     return get_work_order(db, wo.id) or wo
 

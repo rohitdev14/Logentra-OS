@@ -142,7 +142,7 @@ curl -s -X POST http://127.0.0.1:8787/api/work-orders/WO_ID/labour \
   -H 'Content-Type: application/json' -d '{"minutes":45,"note":"Removed coupling"}'
 ```
 
-Outbound webhooks can subscribe to `workorder.created`, `workorder.updated`, and `workorder.closed` (in addition to `out_of_range`). Subscribe with `POST /api/webhooks` and `"events": ["workorder.created","workorder.closed"]`.
+Subscribe to [outbound webhook events](#outbound-webhook-events) with `POST /api/webhooks`.
 
 Auto-create from out-of-range readings is **off by default**. Enable a rule:
 
@@ -228,7 +228,31 @@ curl -s -X POST http://127.0.0.1:8787/api/approval-routes \
       }'
 ```
 
-Outbound webhooks can subscribe to `document.submitted`, `document.step_approved`, `document.approved`, `document.rejected`, and `document.returned`. An approved document is locked read-only; further versions or decisions are rejected.
+An approved document is locked read-only; further versions or decisions are rejected.
+
+## Outbound webhook events
+
+Use these names in the `events` array when subscribing through `POST /api/webhooks`.
+Use `"*"` to receive every event.
+
+- `out_of_range`
+- `workorder.created`
+- `workorder.updated`
+- `workorder.closed`
+- `record.submitted`
+- `record.approved`
+- `record.returned`
+- `record.punch_closed`
+- `document.submitted`
+- `document.step_approved`
+- `document.approved`
+- `document.rejected`
+- `document.returned`
+- `handover.signed_off`
+- `handover.returned`
+- `handover.acknowledged`
+- `handover.reminder`
+- `handover.escalated`
 
 ## Login (when LOGENTRA_AUTH_MODE=users)
 

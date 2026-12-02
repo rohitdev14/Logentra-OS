@@ -8,8 +8,11 @@ from threading import Event, Thread
 from fastapi import HTTPException
 from sqlalchemy import update
 
-from logentra_server import authz
-from logentra_server import events, service, shifts
+from logentra_server import authz, service, shifts
+from logentra_server.bus import get_bus
+from logentra_server.domain_events import (
+    HandoverAcknowledged, HandoverEscalated, HandoverEvent, HandoverReminderSent, HandoverReturned, HandoverSignedOff,
+)
 from logentra_server.models import Annotation, AuditLog, Equipment, Parameter, Punch, Reading, Record, WorkOrder
 from logentra_server.routers.shift_log import latest_entries
 from logentra_server.routers.shifts import settings_for
@@ -64,12 +67,8 @@ def audit_opened(db, principal, name, handover, *, locked=False):
     audit(db, principal, name, "opened", handover)
 
 
-def notify(db, handover, event, **detail):
-    events.enqueue(db, f"handover.{event}", {
-        "handover_id": handover.id, "version": handover.version, "site_id": handover.site_id,
-        "area_id": handover.area_id, "outgoing_shift_id": handover.outgoing_shift_id,
-        "incoming_shift_id": handover.incoming_shift_id, **detail,
-    })
+def notify(db, handover, event_type: type[HandoverEvent], *, actor, user_id=None, **detail):
+    get_bus().publish(db, event_type(handover.id, detail, actor=actor, user_id=user_id))
 
 
 def active_version(db, shift_id):
@@ -237,7 +236,8 @@ def sign_off(db, handover, principal, now, name):
     outgoing.closed_at = handover.signed_off_at
     audit(db, principal, name, "signed_off", handover, {"snapshot_sha256": handover.snapshot_sha256})
     shifts.audited(db, principal, "shift.closed", "shift", outgoing.id)
-    notify(db, handover, "signed_off", snapshot_sha256=handover.snapshot_sha256)
+    notify(db, handover, HandoverSignedOff, actor=name, user_id=principal.user_id,
+           snapshot_sha256=handover.snapshot_sha256)
     if not incoming:
         escalate(db, handover, now, config, reason="no_incoming_roster")
     db.flush()
@@ -263,7 +263,7 @@ def return_handover(db, handover, principal, now, name, reason):
         values.update(id=uid("handover_item"), handover_id=replacement.id, seen_at=None, seen_by=None)
         db.add(HandoverItem(**values))
     audit(db, principal, name, "returned", handover, {"reason": reason, "draft_id": replacement.id})
-    notify(db, handover, "returned", reason=reason)
+    notify(db, handover, HandoverReturned, actor=name, user_id=principal.user_id, reason=reason)
     db.flush()
     return replacement
 
@@ -280,7 +280,7 @@ def acknowledge(db, handover, principal, now, name, comment):
     db.get(Shift, handover.outgoing_shift_id).status = "acknowledged"
     audit(db, principal, name, "acknowledged", handover,
           {"unseen_count": len(unseen), "unseen_items": unseen})
-    notify(db, handover, "acknowledged", unseen_count=len(unseen))
+    notify(db, handover, HandoverAcknowledged, actor=name, user_id=principal.user_id, unseen_count=len(unseen))
     db.flush()
 
 
@@ -291,7 +291,7 @@ def escalate(db, handover, now, config, *, reason):
     handover.escalated_to = config.escalate_to_role
     detail = {"role": handover.escalated_to, "reason": reason}
     audit(db, None, "system", "escalated", handover, detail)
-    notify(db, handover, "escalated", **detail)
+    notify(db, handover, HandoverEscalated, actor="system", **detail)
 
 
 def process_notifications(db, now):
@@ -309,7 +309,7 @@ def process_notifications(db, now):
         handover.reminder_sent_at = shifts.utc_text(now)
         detail = {"lead_user_id": row.lead_user_id, "ends_at": row.ends_at}
         audit(db, None, "system", "reminder_sent", handover, detail)
-        notify(db, handover, "reminder", **detail)
+        notify(db, handover, HandoverReminderSent, actor="system", **detail)
         results["reminded"] += 1
     overdue = db.query(Handover).filter(Handover.status == "signed_off", Handover.escalated_at.is_(None),
                                        Handover.ack_due_at < shifts.utc_text(now)).all()
