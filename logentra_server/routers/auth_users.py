@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session, selectinload
 from logentra_server import authz
 from logentra_server import seed, service, shifts
 from logentra_server.auth import (
-    ALL_PERMISSIONS,
-    PERMISSIONS,
+    known_permissions,
+    permission_names,
     PBKDF2_ITERATIONS,
     Principal,
     create_session,
@@ -158,7 +158,7 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
 
     @router.get("/api/auth/permissions", tags=["auth"], summary="Catalogue of permission strings")
     def list_permissions(principal: Principal = Depends(current)):
-        return {"permissions": list(PERMISSIONS)}
+        return {"permissions": list(permission_names())}
 
     @router.post("/api/auth/change-password", tags=["auth"])
     def change_password(body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
@@ -194,7 +194,8 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         if db.query(Role).filter(Role.name == name).one_or_none():
             raise HTTPException(409, f"Role {name!r} already exists")
         _require_new(db, Role, body.get("id"), "A role")
-        perms = [p for p in (body.get("permissions") or []) if p in ALL_PERMISSIONS]
+        known = known_permissions()
+        perms = [p for p in (body.get("permissions") or []) if p in known]
         now = utcnow_iso()
         row = Role(
             id=body.get("id") or uid("role"),
@@ -222,7 +223,8 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         if "description" in body:
             row.description = body.get("description") or ""
         if "permissions" in body and not row.built_in:
-            row.permissions = dumps([p for p in (body.get("permissions") or []) if p in ALL_PERMISSIONS])
+            known = known_permissions()
+            row.permissions = dumps([p for p in (body.get("permissions") or []) if p in known])
         row.updated_at = utcnow_iso()
         service.audit(db, "update", actor=principal.actor, user_id=principal.user_id, entity_type="role", entity_id=row.id)
         db.commit()

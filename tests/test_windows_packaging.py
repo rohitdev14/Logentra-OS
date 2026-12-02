@@ -31,7 +31,10 @@ def test_pyinstaller_spec_includes_runtime_assets():
     assert spec.count("upx=False") == 2
     for asset in ("alembic.ini", "migrations/env.py", "migrations/versions/*.py", "migrations/versions/*.sql",
                   "ui/static", "index.html", "Logentra.html", "Logbook.html",
-                  "logentra_server/templates/qr_phone.html"):
+                  "logentra_server/templates/qr_phone.html",
+                  "logentra_server/modules/pm_schedules/__init__.py",
+                  "logentra_server/modules/pm_schedules/versions/*.py",
+                  "logentra_server/modules/pm_schedules/assets/*.js"):
         assert asset in spec
     assert "APP_VERSION" in spec
 

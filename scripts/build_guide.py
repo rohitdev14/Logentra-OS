@@ -15,6 +15,8 @@ else:
     from check_site import CSP, GITHUB, IMAGE_LIMIT, PAGES, TOTAL_LIMIT, png_size, under
 
 ROOT = Path(__file__).resolve().parents[1]
+# Published module guides are built with the core guide without importing the app.
+HOSTED_MODULE_GUIDES = ("11-pm-schedules.md",)
 HEADING = re.compile(r"(#{1,3}) (\S.*)")
 FENCE = re.compile(r"```[a-zA-Z0-9_-]*")
 IMAGE = re.compile(r"!\[([^\[\]]+)\]\((images/[a-z0-9-]+\.png)\)")
@@ -80,13 +82,18 @@ class Guide:
     def __init__(self, root: Path, *, module_pages: tuple[Path, ...] = ()):
         self.root = root.resolve()
         self.source = self.root / "docs/guide"
-        self.pages = {path.name: read_page(path) for path in sorted(self.source.glob("*.md"))}
+        paths = sorted(self.source.glob("*.md"))
+        self.pages = {path.name: read_page(path) for path in paths if path.name not in HOSTED_MODULE_GUIDES}
         if "README.md" not in self.pages:
             raise GuideError("Missing guide README.md")
+        extensions = {path.name: read_page(path) for path in paths if path.name in HOSTED_MODULE_GUIDES}
         for path in module_pages:
-            if path.suffix != ".md" or path.name in self.pages:
+            if path.name in extensions and extensions[path.name].path.resolve() == path.resolve():
+                continue
+            if path.suffix != ".md" or path.name in self.pages or path.name in extensions:
                 raise GuideError(f"Invalid or duplicate module guide page: {path.name}")
-            self.pages[path.name] = read_page(path.resolve())
+            extensions[path.name] = read_page(path.resolve())
+        self.published_pages = dict(sorted((self.pages | extensions).items()))
         self.images: dict[Path, bytes] = {}
 
     def link(self, page: Page, url: str) -> str:
@@ -99,8 +106,8 @@ class Guide:
             raise GuideError(f"Unsupported local link: {url}")
         fragment = unquote(parsed.fragment)
         target = (self.source / unquote(parsed.path)).resolve() if parsed.path else page.path
-        if target.name in self.pages and (target.parent == self.source or target == page.path):
-            if fragment and fragment not in self.pages[target.name].anchors:
+        if target.name in self.published_pages and (target.parent == self.source or target == page.path):
+            if fragment and fragment not in self.published_pages[target.name].anchors:
                 raise GuideError(f"Missing anchor: {url}")
             prefix = filename(target.name) if parsed.path else ""
             return prefix + (f"#{quote(fragment)}" if fragment else "")
@@ -243,12 +250,12 @@ class Guide:
 
     def build(self) -> dict[Path, bytes]:
         output = {}
-        for name, page in self.pages.items():
+        for name, page in self.published_pages.items():
             current = {name: ' aria-current="page"'}
             nav = "\n".join(
                 f'<li><a href="{filename(other)}"{current.get(other, "")}>'
                 f'{plain(item.title)}</a></li>'
-                for other, item in self.pages.items() if other != "README.md"
+                for other, item in self.published_pages.items() if other != "README.md"
             )
             output[Path(filename(name))] = template(page.title, nav, self.render(page)).encode("utf-8")
         if sum(map(len, self.images.values())) > TOTAL_LIMIT:

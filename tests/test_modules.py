@@ -31,7 +31,7 @@ SAMPLE_HEAD = "seam_sample_0001"
 
 @pytest.fixture(autouse=True)
 def module_registry():
-    with modules.use_modules(Settings()):
+    with modules.use_modules(Settings(modules={"enabled": []})):
         yield
 
 
@@ -47,6 +47,7 @@ def browser(app):
 
 
 def test_module_enablement_and_environment(settings, monkeypatch, tmp_path):
+    settings.modules.enabled = []
     assert modules.load(settings) == ()
     settings.modules.search_paths = [SEARCH_PATH]
     assert modules.load(settings) == ()
@@ -114,7 +115,7 @@ def test_enabled_app_hooks_and_default_reset(enabled, tmp_path):
         engine.dispose()
 
     default = Settings(database_url=f"sqlite:///{tmp_path / 'default.db'}", attachments_dir=tmp_path / "default-files",
-                       modules={"search_paths": [SEARCH_PATH]})
+                       modules={"enabled": [], "search_paths": [SEARCH_PATH]})
     with browser(create_app(default)) as client:
         assert modules.current() == ()
         assert get_bus() is not configured_bus
@@ -251,7 +252,8 @@ def test_module_sidebar_and_registered_view(enabled, tmp_path):
     import uvicorn
     from playwright.sync_api import expect, sync_playwright
 
-    default = Settings(database_url=f"sqlite:///{tmp_path / 'sidebar.db'}", attachments_dir=tmp_path / "sidebar")
+    default = Settings(database_url=f"sqlite:///{tmp_path / 'sidebar.db'}", attachments_dir=tmp_path / "sidebar",
+                       modules={"enabled": []})
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"))
         try:

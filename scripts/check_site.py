@@ -20,7 +20,6 @@ DOCKER_COMMANDS = (
     "docker compose exec app python run.py create-admin --username admin",
 )
 ROADMAP = (
-    "Preventive-maintenance (PM) schedules",
     "Email and chat notifications and daily digests",
     "A signed Windows installer",
     "Mobile app (installable from the browser), Q1 2027",

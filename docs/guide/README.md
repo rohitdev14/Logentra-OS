@@ -22,6 +22,8 @@ Logentra OS is a logbook you run on your computer or site server. You use it to 
 9. [Documents and attachments](09-documents-and-attachments.md)
 10. [Exports, API and connectors](10-exports-api-and-connectors.md)
 
+11. [PM schedules](11-pm-schedules.md)
+
 [Glossary](glossary.md)
 
 The screenshots use fictional data from Northbrook Works.

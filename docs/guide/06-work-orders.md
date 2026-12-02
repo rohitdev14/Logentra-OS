@@ -51,7 +51,7 @@ Know the equipment tag, the problem and how urgent it is. On **Work orders**, us
 
 ## What happens next
 
-Closed jobs stay in the **Done** column. A job can also come from the phone's **Raise work order** action, an enabled [automatic rule](03-readings-and-logs.md#set-an-automatic-work-order-rule) or the API.
+Closed jobs stay in the **Done** column. Jobs from [PM schedules](11-pm-schedules.md) appear on the same board. Closing a floating PM job sets the next due date. A job can also come from the phone's **Raise work order** action, an enabled [automatic rule](03-readings-and-logs.md#set-an-automatic-work-order-rule) or the API.
 
 ## Common mistakes
 

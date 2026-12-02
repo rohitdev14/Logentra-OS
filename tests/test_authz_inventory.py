@@ -2,9 +2,9 @@ from collections import Counter
 
 from starlette.routing import Mount
 
-from logentra_server.auth import ALL_PERMISSIONS
+from logentra_server.auth import ALL_PERMISSIONS, known_permissions
 from logentra_server.authz import OBJECTS
-from logentra_server.route_policies import PUBLIC_ROUTES, ROUTE_POLICIES
+from logentra_server.route_policies import PUBLIC_ROUTES, ROUTE_POLICIES, all_route_policies
 from scripts.authz_table import DESTINATION, render
 
 
@@ -24,12 +24,16 @@ def mounted_methods(routes, prefix=""):
 def test_all_mounted_routes_have_policies(client):
     mounted = [(method, path) for method, path, _ in mounted_methods(client.app.routes)]
     assert len(mounted) == len(set(mounted)), "Duplicate route declarations"
-    assert set(mounted) == ROUTE_POLICIES.keys()
+    policies = all_route_policies()
+    assert set(mounted) == policies.keys()
+    assert ROUTE_POLICIES.items() <= policies.items()
     assert {route for route, policy in ROUTE_POLICIES.items() if policy.kind == "public"} == PUBLIC_ROUTES
     counts = Counter(policy.kind for policy in ROUTE_POLICIES.values())
     assert set(counts) == {"public", "authenticated", "object"}
-    for (_, path), policy in ROUTE_POLICIES.items():
+    for policy in ROUTE_POLICIES.values():
         assert set(policy.permissions + policy.any_of) <= ALL_PERMISSIONS
+    for (_, path), policy in policies.items():
+        assert set(policy.permissions + policy.any_of) <= known_permissions()
         if policy.kind == "object":
             assert policy.object_kind in OBJECTS and policy.action and "{" + policy.parameter + "}" in path
     print(f"{len(mounted)} route methods have policies: {dict(sorted(counts.items()))}")
@@ -53,7 +57,7 @@ def test_api_docs_switch(tmp_path):
         disabled = {("GET", path) for path in ("/docs", "/redoc", "/openapi.json")}
         disabled |= {("HEAD", path) for path in ("/docs", "/redoc", "/openapi.json")}
         disabled |= {("GET", "/docs/oauth2-redirect"), ("HEAD", "/docs/oauth2-redirect")}
-        assert mounted == ROUTE_POLICIES.keys() - (disabled if mode == "off" else set())
+        assert mounted == all_route_policies().keys() - (disabled if mode == "off" else set())
         app.state.engine.dispose()
 
 

@@ -6,6 +6,7 @@ import pytest
 from alembic import command
 from sqlalchemy import inspect, text
 
+from logentra_server.config import Settings
 from logentra_server.database import alembic_config, make_engine, run_migrations
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +48,7 @@ def test_alembic_upgrade_from_empty(tmp_path):
     assert "ix_readings_eq_ts" in reading_indexes
     with engine.begin() as conn:
         version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "0012_reading_contract"
+        assert version == "pm_0001"
 
 
 def test_alembic_upgrade_from_v03(tmp_path):
@@ -63,7 +64,7 @@ def test_alembic_upgrade_from_v03(tmp_path):
     with engine.begin() as conn:
         cfg = alembic_config(url)
         cfg.attributes["connection"] = conn
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "heads")
     tables = set(inspect(engine).get_table_names())
     assert "users" in tables and "work_orders" in tables and "documents" in tables
     cols = {c["name"] for c in inspect(engine).get_columns("readings")}
@@ -89,7 +90,7 @@ def test_alembic_stamp_legacy_v03_file(tmp_path):
         tag = conn.execute(text("SELECT tag FROM equipment WHERE id='eq_1'")).scalar()
         assert tag == "LEG-1"
         version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "0012_reading_contract"
+        assert version == "pm_0001"
 
 
 def test_qr_migration_round_trip(tmp_path):
@@ -342,7 +343,7 @@ def test_site_timezone_backfill_uses_settings_without_environment(tmp_path, monk
             command.upgrade(alembic_config(url), "0010_record_approval")
             _seed_site_without_shift_pattern(engine)
             if use_cli:
-                command.upgrade(alembic_config(), "head")
+                command.upgrade(alembic_config(), "heads")
             else:
                 app = create_app(load_settings())
                 app.state.engine.dispose()
@@ -384,7 +385,7 @@ def _assert_reading_contract_migration(engine, cfg):
                 VALUES (:id, 'entry', 'pump', 'flow', '2026-11-26T16:30:00', 8, 'manual', '2026')
             """), [{"id": f"large-{i:04d}"} for i in range(5001)])
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
     with engine.begin() as conn:
         rows = conn.execute(text("""
             SELECT id, unit, quality, source, idempotency_key FROM readings WHERE id IN ('a','b','c','d','e') ORDER BY id
@@ -403,7 +404,7 @@ def _assert_reading_contract_migration(engine, cfg):
         # Simulate restarting with the DDL and earlier batches already committed.
         conn.execute(text("UPDATE readings SET quality = NULL, unit = NULL WHERE id = 'b'"))
         conn.execute(text("UPDATE alembic_version SET version_num = '0011_site_timezone'"))
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT unit, quality, idempotency_key FROM readings WHERE id IN ('a','b') ORDER BY id")).all()
         assert rows == [("L/s", "good", "key"), ("m³/h", "good", None)]
@@ -412,17 +413,25 @@ def _assert_reading_contract_migration(engine, cfg):
     assert set(("unit", "quality", "idempotency_key")).isdisjoint(
         column["name"] for column in inspect(engine).get_columns("readings")
     )
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT unit, quality, idempotency_key FROM readings WHERE id IN ('a','b') ORDER BY id")).all()
         assert rows == [("m³/h", "good", None), ("m³/h", "good", None)]
+
+
+def _assert_core_reading_contract(engine, url):
+    from logentra_server import modules
+
+    # This test rewrites the core revision to simulate an interrupted historical upgrade.
+    with modules.use_modules(Settings(modules={"enabled": []})):
+        _assert_reading_contract_migration(engine, alembic_config(url))
 
 
 def test_reading_contract_migration_sqlite(tmp_path):
     url = f"sqlite:///{tmp_path / 'reading-contract.db'}"
     engine = make_engine(url)
     try:
-        _assert_reading_contract_migration(engine, alembic_config(url))
+        _assert_core_reading_contract(engine, url)
     finally:
         engine.dispose()
 
@@ -443,7 +452,7 @@ def test_reading_contract_migration_postgres():
     url = make_url(source).set(database=name).render_as_string(hide_password=False)
     engine = make_engine(url)
     try:
-        _assert_reading_contract_migration(engine, alembic_config(url))
+        _assert_core_reading_contract(engine, url)
     finally:
         engine.dispose()
         with admin.connect() as conn:

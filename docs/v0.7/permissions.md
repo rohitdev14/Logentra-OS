@@ -83,6 +83,13 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | PUT | `/api/logs/{entry_id}/annotations/{parameter}` | object | `reading.put_log_annotation`, `annotations.write`, scoped |
 | POST | `/api/migrate/v2` | authenticated | `settings.manage`, unscoped |
 | POST | `/api/migrate/v2/file` | authenticated | `settings.manage`, unscoped |
+| GET | `/api/pm_schedules/calendar` | authenticated | `pm.read`, scoped |
+| GET | `/api/pm_schedules/options` | authenticated | `pm.write`, scoped |
+| GET | `/api/pm_schedules/plans` | authenticated | `pm.read`, scoped |
+| POST | `/api/pm_schedules/plans` | authenticated | `pm.write`, scoped |
+| DELETE | `/api/pm_schedules/plans/{plan_id}` | authenticated | `pm.write`, scoped |
+| GET | `/api/pm_schedules/plans/{plan_id}` | authenticated | `pm.read`, scoped |
+| PATCH | `/api/pm_schedules/plans/{plan_id}` | authenticated | `pm.write`, scoped |
 | GET | `/api/qr/{code}` | object | `equipment.summary`, `readings.read`, scoped |
 | POST | `/api/qr/{code}/entry` | object | `equipment.entry`, `readings.write`, scoped |
 | POST | `/api/qr/{code}/work-order` | object | `qr_entry.raise_work_order`, `workorders.create`, scoped |
@@ -178,6 +185,8 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | GET | `/docs/oauth2-redirect` | public |  |
 | HEAD | `/docs/oauth2-redirect` | public |  |
 | GET | `/favicon.ico` | public |  |
+| GET | `/modules/pm_schedules` | public |  |
+| HEAD | `/modules/pm_schedules` | public |  |
 | GET | `/openapi.json` | public |  |
 | HEAD | `/openapi.json` | public |  |
 | POST | `/q/login` | public |  |

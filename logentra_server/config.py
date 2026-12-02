@@ -33,7 +33,7 @@ class MqttConfig(BaseModel):
 
 
 class ModulesConfig(BaseModel):
-    enabled: list[str] = Field(default_factory=list)
+    enabled: list[str] = Field(default_factory=lambda: ["pm_schedules"])
     search_paths: list[Path] = Field(default_factory=list)
 
 
@@ -221,7 +221,7 @@ def apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
         if raw is not None:
             out[key] = _cast(kind, raw)
     for field, name in (("enabled", "LOGENTRA_MODULES"), ("search_paths", "LOGENTRA_MODULES_PATH")):
-        raw = env_value(name)
+        raw = os.environ.get(name)
         if raw is not None:
             out["modules"] = {**(out.get("modules") or {}), field: _cast("list", raw)}
     mqtt_on = env_value("LOGENTRA_MQTT_ENABLED", "LOGBOOK_MQTT_ENABLED")

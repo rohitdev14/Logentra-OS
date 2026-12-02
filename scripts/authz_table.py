@@ -6,7 +6,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from logentra_server.route_policies import ROUTE_POLICIES
+from logentra_server import modules
+from logentra_server.config import Settings
+from logentra_server.route_policies import all_route_policies
 
 DESTINATION = ROOT / "docs/v0.7/permissions.md"
 CONDITIONS = {
@@ -36,7 +38,9 @@ def render():
         "| Method | Route | Policy | Requirements |",
         "| --- | --- | --- | --- |",
     ]
-    for (method, path), policy in sorted(ROUTE_POLICIES.items(), key=lambda row: (row[0][1], row[0][0])):
+    with modules.use_modules(Settings()):
+        policies = all_route_policies()
+    for (method, path), policy in sorted(policies.items(), key=lambda row: (row[0][1], row[0][0])):
         details = []
         if policy.object_kind:
             details.append(f"`{policy.object_kind}.{policy.action}`")

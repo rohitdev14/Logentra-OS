@@ -4,6 +4,9 @@ An installation can enable trusted Python packages through `modules.enabled`.
 Put bundled packages under `logentra_server/modules/<name>/`. Add directories
 containing external module packages to `modules.search_paths`. The environment
 equivalents are `LOGENTRA_MODULES` and `LOGENTRA_MODULES_PATH`, both comma-separated.
+The bundled `pm_schedules` module is enabled when the list is omitted.
+An explicit list replaces the default. Use `modules.enabled: []` or an empty
+`LOGENTRA_MODULES` for a fresh core-only installation.
 Module names are stable lowercase slugs. The server imports only enabled
 packages and rejects unknown names and ambiguous package locations.
 
@@ -44,17 +47,35 @@ configuration at exit.
   `python scripts/build_guide.py --include-modules --output <directory>` to preview
   the enabled module pages with the core guide.
 
-## First product module
+## PM schedules
 
-PM schedules will be the first real module, followed by the temporary-repair
-and due-date register. Put its manifest in `logentra_server/modules/pm_schedules/`
-and mount routes and policies under `/api/pm_schedules/`. Grant permissions such
-as `pm.read` and `pm.write` to admin and supervisor. The Operations slot will
-open a page registered through `LogentraModules` for the plan list, plan form,
-due and overdue work, and a basic calendar.
+`logentra_server/modules/pm_schedules/` uses the module hooks for calendar plans,
+occurrence migrations, the Operations page, the generation job, the
+`WorkOrderClosed` subscriber, demo data and the user guide. Supervisors and
+admins can manage plans. Technicians can read them.
 
-Put plans and occurrences on a separate Alembic branch. Use a job to create due
-work orders idempotently with `source="pm"`. Subscribe to `WorkOrderClosed` to
-set the next due date on floating plans, and to `ReadingsRecorded` when adding
-meter-based triggers. Use the demo and guide hooks for a fictional PM plan on
-P-101 at Northbrook Works and its guide page.
+Plan routes are under `/api/pm_schedules/`. Use `GET /plans` with optional
+`equipment_id`, `active`, `due` and `overdue` filters, `POST /plans` to add a
+plan, and `GET`, `PATCH` or `DELETE /plans/{plan_id}` for individual plans.
+`GET /options` supplies scoped form choices. `GET /calendar?from=&to=` takes
+a half-open range of local dates. Deactivation leaves generated work orders in
+place. Deletion returns 409 while an order still needs closing. Equipment
+deletion clears the equipment link and prevents the plan from generating work.
+
+Fixed recurrence advances from its schedule. A monthly plan uses the original
+day where possible and the last day of shorter months. Floating recurrence
+advances from a work order's actual closing time if the new due instant falls
+after the closed occurrence's due instant. The equipment's site timezone
+determines local dates. Dates entered without times start at local midnight.
+An ambiguous wall time uses the first occurrence, and a time in a DST gap
+moves forward by the gap. Stored instants use UTC.
+
+The next active slot appears on the calendar before it opens. The generator
+locks one plan per transaction, uses the unique plan and due instant to locate
+the occurrence, and links its work order before committing. A fixed plan can
+catch up in batches of up to 100 slots per pass. Floating plans wait for close.
+Linked templates are referenced by name in generated work orders.
+
+The next PM change will add meter-based recurrence through
+`ReadingsRecorded`, with an optional printable month view. The temporary-repair
+and due-date register follows.

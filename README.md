@@ -46,6 +46,7 @@ Follow the [guide on GitHub](docs/guide/README.md) or [read it on the project si
 - **Shift log and handover** with crew rosters, append-only entries, versioned sign-off, acknowledgement, return, and escalation
 
 - **Equipment register** with user-defined columns (text, number, date, dropdown) and spreadsheet-like grid editing
+- **PM schedules** for calendar-based inspections and maintenance, with due dates and automatic work orders.
 - **Record templates** you design yourself (commissioning, inspection, maintenance, or anything else): custom rows and result columns, instantiate per asset, add punches, submit for approval, and print with the audit trail
 - **Log book and trends** with optional min/max limits, annotations (cause, action, initials, time), and unacknowledged out-of-range flags
 - **Local database** — SQLite by default (a single file, zero setup); PostgreSQL via a connection string

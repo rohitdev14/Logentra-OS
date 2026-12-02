@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PM schedules in the Logentra OS user guide.">
+<title>PM schedules | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="pm-schedules">PM schedules</h1>
+<p>Use calendar plans to schedule recurring maintenance and open jobs on the work order board.</p>
+<h2 id="create-a-plan">Create a plan</h2>
+<ol>
+<li>Open <code>PM schedules</code> under Operations and select <code>New plan</code>.</li>
+<li>Choose <strong>Equipment</strong> and enter a <strong>Title</strong>. In the fictional Northbrook Works demo, use P-101 and Monthly pump inspection.</li>
+<li>Fill in <code>Instructions</code>, choose a <strong>Priority</strong>, and optionally select a <strong>Template</strong> and <strong>Assignee</strong>. The template name appears in the work order description.</li>
+<li>Set <code>Interval count</code> and <code>Interval unit</code>. For a monthly inspection, enter 1 and select month.</li>
+<li>Choose <code>Fixed</code> to keep the calendar schedule, or <code>Floating</code> to schedule the next job from the date the current one closes.</li>
+<li>Enter the <code>Next due date</code> and <code>Lead days</code>. Lead days tell the app how early to open the work order. Leave <code>Active</code> selected and choose <code>Save plan</code>.</li>
+</ol>
+<h2 id="review-the-calendar-and-do-the-work">Review the calendar and do the work</h2>
+<ol>
+<li>Use <code>Previous month</code> and <code>Next month</code> to browse dates. Select a plan title to open its details.</li>
+<li>Check the <code>Due</code> and <code>Overdue</code> badges. The plan list shows when the lead window is open. The calendar marks an unfinished occurrence overdue after its local due date.</li>
+<li>Select <code>Work order</code> on the calendar once the job exists, or find the job in <strong>Work orders</strong>. Follow the <a href="06-work-orders.html#move-or-close-a-job">work order steps</a>.</li>
+<li>For a floating plan, move the job to <strong>closed</strong> to calculate the next due date. A fixed plan keeps its calendar dates.</li>
+</ol>
+<h2 id="change-or-pause-a-plan">Change or pause a plan</h2>
+<ol>
+<li>Select the plan title and choose <code>Edit plan</code> to change the instructions, interval, or next due date.</li>
+<li>Select <code>Deactivate</code> to pause future generation. Existing work orders stay on the board.</li>
+<li>Select <code>Delete plan</code> when the plan is no longer needed. Close its current jobs before deleting it.</li>
+</ol>
+<p>Supervisors and admins can manage plans. Technicians can view the plan list and calendar.</p>
+<p><a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="11-pm-schedules.html" aria-current="page">PM schedules</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

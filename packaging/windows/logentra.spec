@@ -36,6 +36,10 @@ datas += [
     (str(root / "migrations/script.py.mako"), "migrations"),
     (str(root / "migrations/versions/*.py"), "migrations/versions"),
     (str(root / "migrations/versions/*.sql"), "migrations/versions"),
+    # The built-in module discovery checks for a package marker on disk.
+    (str(root / "logentra_server/modules/pm_schedules/__init__.py"), "logentra_server/modules/pm_schedules"),
+    (str(root / "logentra_server/modules/pm_schedules/versions/*.py"), "logentra_server/modules/pm_schedules/versions"),
+    (str(root / "logentra_server/modules/pm_schedules/assets/*.js"), "logentra_server/modules/pm_schedules/assets"),
 ]
 datas += collect_data_files("tzdata")
 hidden = ["sqlalchemy.dialects.sqlite", "sqlalchemy.dialects.sqlite.pysqlite", "tzdata"]
