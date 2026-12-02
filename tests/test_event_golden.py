@@ -5,7 +5,6 @@ import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import literal_column
 
 import test_shiftlog
 from logentra_server import events, handovers, service
@@ -44,17 +43,29 @@ def add_webhook(client, identifier, subscription):
 
 
 @pytest.fixture
-def golden(fixed_workers, client):
+def golden(fixed_workers, client, monkeypatch):
     add_webhook(client, "all", ["*"])
-    return client
+    deliveries, audits = [], []
+    enqueue, audit = events.enqueue, service.audit
+
+    def track_enqueue(db, event, payload):
+        result = enqueue(db, event, payload)
+        deliveries.extend(row["id"] for row in result if row["webhook_id"] == "all")
+        return result
+
+    def track_audit(db, *args, **kwargs):
+        pending = set(db.new)
+        result = audit(db, *args, **kwargs)
+        audits.extend(row.id for row in db.new if row not in pending and isinstance(row, AuditLog))
+        return result
+
+    monkeypatch.setattr(events, "enqueue", track_enqueue)
+    monkeypatch.setattr(service, "audit", track_audit)
+    return client, deliveries, audits
 
 
-def baseline(client):
-    with client.app.state.SessionLocal() as db:
-        return db.query(literal_column("rowid")).select_from(AuditLog).order_by(literal_column("rowid").desc()).limit(1).scalar() or 0
-
-
-def assert_golden(client, after, expected):
+def assert_golden(golden, after, expected):
+    client, deliveries, audits = golden
     # Keep repeated IDs distinguishable and preserve the JSON key order.
     ids = {}
 
@@ -74,28 +85,29 @@ def assert_golden(client, after, expected):
                 return "<time>"
         return value
 
-    rowid = literal_column("rowid")
     with client.app.state.SessionLocal() as db:
-        deliveries = db.query(WebhookDelivery).filter_by(webhook_id="all").order_by(WebhookDelivery.created_at, rowid)
         actual = []
-        for row in deliveries:
+        for identifier in deliveries:
+            row = db.get(WebhookDelivery, identifier)
+            assert row.webhook_id == "all"
             payload = json.loads(row.payload)
             assert row.payload == json.dumps(payload, ensure_ascii=False)
             actual.append([row.event, normalize(payload)])
-        for row in db.query(AuditLog).filter(rowid > after).order_by(rowid):
+        for identifier in audits[after:]:
+            row = db.get(AuditLog, identifier)
             actual.append([row.action, row.entity_type, normalize(row.entity_id), normalize(json.loads(row.detail) if row.detail is not None else None)])
     assert "\n".join(json.dumps(row, ensure_ascii=False) for row in actual) == expected.strip()
 
 
 def test_ingest_and_work_order_golden(golden):
-    client = golden
+    client, deliveries, audits = golden
     post(client, "/equipment", {
         "id": "eq_pump", "values": {"fld_tag": "P-101"},
         "params": [{"key": "vibration", "label": "Vibration", "max": 5}],
     })
     post(client, "/work-order-rules", {"equipment_id": "eq_pump", "enabled": True})
     add_webhook(client, "closed_only", ["workorder.closed"])
-    after = baseline(client)
+    after = len(audits)
     readings = [
         {"equipment_id": "eq_pump", "parameter": "vibration", "value": value, "ts": READING_TS}
         for value in (8, 9)
@@ -105,10 +117,10 @@ def test_ingest_and_work_order_golden(golden):
         order_id, = result["work_orders"]
         order = db.get(WorkOrder, order_id)
         assert order.linked_reading_id == result["ids"][0]
-        rows = db.query(WebhookDelivery).filter_by(webhook_id="all", event="out_of_range").order_by(
-            literal_column("rowid")).all()
-        assert result["webhooks"] == [{"id": row.id, "webhook_id": "all", "state": "pending"} for row in rows]
-        assert len(rows) == 2
+        rows = [db.get(WebhookDelivery, item["id"]) for item in result["webhooks"]]
+        assert [row.event for row in rows] == ["out_of_range", "out_of_range"]
+        assert [row.id for row in rows] == deliveries[:2]
+        assert result["webhooks"] == [{"id": row.id, "webhook_id": row.webhook_id, "state": row.state} for row in rows]
     for status in ("in_progress", "done", "closed"):
         post(client, f"/work-orders/{order_id}/transition", {"status": status}, 200)
     with client.app.state.SessionLocal() as db:
@@ -122,27 +134,27 @@ def test_ingest_and_work_order_golden(golden):
         assert restricted.event == "workorder.closed"
         assert restricted.payload == db.query(WebhookDelivery).filter_by(
             webhook_id="all", event="workorder.closed").one().payload
-    assert_golden(client, after, INGEST_GOLDEN)
+    assert_golden(golden, after, INGEST_GOLDEN)
 
 
 def test_record_golden(golden):
-    client = golden
+    client, _, audits = golden
     draft = create_record(client, ready=True)
     sync_record(client, {**draft, "punches": [PUNCH]})
-    after = baseline(client)
+    after = len(audits)
     submitted = action(client, "submit", snapshot(client))
     returned = action(client, "return", submitted, comment="Recheck the guard")
     submitted = action(client, "submit", returned)
     approved = action(client, "approve", submitted, comment="Verified on rounds")
     closed = {**approved["punches"][0], "status": "Closed", "closed": "2026-11-27"}
     sync_record(client, {**approved, "punches": [closed]})
-    assert_golden(client, after, RECORD_GOLDEN)
+    assert_golden(golden, after, RECORD_GOLDEN)
 
 
 def test_document_golden(golden):
-    client = golden
+    client, _, audits = golden
     route_id = client.get("/api/approval-routes").json()[0]["id"]
-    after = baseline(client)
+    after = len(audits)
     for title, review in (
         ("Valve checklist", [("approve", {}), ("approve", {})]),
         ("Pump checklist", [("return", {"comment": "Revise section 2"})]),
@@ -154,13 +166,13 @@ def test_document_golden(golden):
         post(client, path + "/submit", {"route_id": route_id}, 200)
         for step, data in review:
             post(client, path + "/" + step, data, 200)
-    assert_golden(client, after, DOCUMENT_GOLDEN)
+    assert_golden(golden, after, DOCUMENT_GOLDEN)
 
 
 def test_handover_golden(golden):
-    client = golden
+    client, _, audits = golden
     shift = rostered_shift(client)
-    after = baseline(client)
+    after = len(audits)
     end = datetime.fromisoformat(shift["ends_at"])
     with client.app.state.SessionLocal() as db:
         assert handovers.process_notifications(db, end - timedelta(minutes=5)) == {"reminded": 1, "escalated": 0}
@@ -174,7 +186,7 @@ def test_handover_golden(golden):
     path = f"/handovers/{replacement['id']}"
     post(client, path + "/sign-off", {"summary": "Recheck the pump set point"}, 200)
     post(client, path + "/acknowledge", {"comment": "Rounds underway"}, 200)
-    assert_golden(client, after, HANDOVER_GOLDEN)
+    assert_golden(golden, after, HANDOVER_GOLDEN)
 
 
 INGEST_GOLDEN = """
