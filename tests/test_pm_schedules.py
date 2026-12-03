@@ -596,6 +596,22 @@ def test_meter_migration_batch_and_close(database_url, settings, monkeypatch):
         assert not after["due"] and not after["overdue"]
 
 
+def test_meter_respects_open_occurrence_with_a_link(pm_app):
+    ensure_meter_point(pm_app)
+    with browser(pm_app) as client:
+        plan = add_meter_plan(client)
+        ingest(pm_app, sample(490, 1))
+        with pm_app.state.SessionLocal.begin() as db:
+            order, = db.scalars(select(WorkOrder)).all()
+            order.status = "closed"
+        assert client.patch(plan_path(plan), json={"meter_next_due": 750}).status_code == 200
+        ingest(pm_app, sample(800, 2))
+        with pm_app.state.SessionLocal() as db:
+            row, = db.scalars(select(Occurrence)).all()
+            assert row.status == "open" and row.due_meter == 500
+            assert len(db.scalars(select(WorkOrder)).all()) == 1
+
+
 @pytest.mark.parametrize("rollover", [None, 1000])
 def test_meter_drop_reset_or_rollover(pm_app, rollover):
     ensure_meter_point(pm_app)

@@ -231,11 +231,17 @@ def generate(session_factory, *, now=None):
     return count
 
 
+def meter_order_exists(db, plan_id):
+    return open_order_exists(db, plan_id) or db.scalar(select(Occurrence.id).where(
+        Occurrence.plan_id == plan_id, Occurrence.status == "open", Occurrence.work_order_id.is_not(None),
+    ).limit(1)) is not None
+
+
 def restore_meter_order(db, plan, *, fire_webhooks=True):
     orphan = db.scalar(orphaned_occurrences().where(
         Occurrence.plan_id == plan.id, Occurrence.due_meter.is_not(None),
     ).order_by(Occurrence.due_at).limit(1))
-    if orphan is not None and not open_order_exists(db, plan.id):
+    if orphan is not None and not meter_order_exists(db, plan.id):
         return open_work_order(db, plan, orphan, fire_webhooks=fire_webhooks)
     return 0
 
@@ -287,7 +293,7 @@ def on_readings_recorded(db, event):
         if not samples or not plan.equipment:
             continue
         fire_webhooks = not event.quiet
-        blocked = open_order_exists(db, plan.id) or restore_meter_order(db, plan, fire_webhooks=fire_webhooks)
+        blocked = meter_order_exists(db, plan.id) or restore_meter_order(db, plan, fire_webhooks=fire_webhooks)
         for reading in samples:
             if meter.observe(plan, reading.value) and not blocked:
                 blocked = open_meter_slot(db, plan, reading, fire_webhooks=fire_webhooks)
