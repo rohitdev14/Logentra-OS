@@ -48,9 +48,9 @@ def next_fixed(plan, zone) -> str:
     return from_wall(shift_slot(wall, plan.interval_count, plan.interval_unit, anchor_day=anchor.day), zone)
 
 
-def next_floating(plan, closed_at: str, zone) -> str:
+def next_floating(plan, closed_at: str, zone, *, periods: int = 1) -> str:
     wall = in_zone(closed_at, zone).replace(tzinfo=None)
-    return from_wall(shift_slot(wall, plan.interval_count, plan.interval_unit, anchor_day=wall.day), zone)
+    return from_wall(shift_slot(wall, plan.interval_count * periods, plan.interval_unit, anchor_day=wall.day), zone)
 
 
 def lead_reached(due_at: str, lead_days: int, now: datetime, zone) -> bool:

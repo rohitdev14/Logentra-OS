@@ -3,11 +3,10 @@
 import logging
 from threading import Event, Thread
 
-from sqlalchemy.exc import SQLAlchemyError
-
 from .service import generate
 
-log = logging.getLogger(__name__)
+# Alembic configures the root logger during startup migrations.
+log = logging.getLogger()
 
 
 class PMWorker:
@@ -29,5 +28,5 @@ class PMWorker:
         while not self.stop_event.wait(self.interval):
             try:
                 generate(self.session_factory)
-            except SQLAlchemyError:
-                log.error("PM schedule generation failed")
+            except Exception:
+                log.exception("PM schedule generation failed")

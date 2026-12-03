@@ -1,7 +1,8 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
-from threading import Barrier
+from datetime import UTC, date, datetime, timedelta
+from threading import Barrier, Event
+from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -14,7 +15,7 @@ from logentra_server.auth import ALL_PERMISSIONS, create_session
 from logentra_server.config import Settings, load_settings
 from logentra_server.database import migration_revisions, require_current_revision
 from logentra_server.models import Equipment, Record, Role, Site, Template, User, WorkOrder
-from logentra_server.modules.pm_schedules import schedule, service
+from logentra_server.modules.pm_schedules import job, schedule, service
 from logentra_server.modules.pm_schedules.models import Occurrence, Plan
 from test_modules import browser
 from test_modules import database_url as database_url
@@ -258,8 +259,7 @@ def test_generation_rolls_back_order_and_keeps_original_schedule(pm_app, monkeyp
 
         with monkeypatch.context() as patch:
             patch.setattr(workorders, "create_work_order", fail_after_create)
-            with pytest.raises(RuntimeError, match="abort generation"):
-                service.generate(sessions, now=JAN_29)
+            assert service.generate(sessions, now=JAN_29) == 0
         with sessions() as db:
             original, = db.scalars(select(Occurrence)).all()
             assert original.status == "scheduled" and original.work_order_id is None
@@ -270,6 +270,146 @@ def test_generation_rolls_back_order_and_keeps_original_schedule(pm_app, monkeyp
             order, = db.scalars(select(WorkOrder)).all()
             assert "Template: Pump inspection" in order.description
             assert db.scalars(select(Record)).first() is None
+
+
+def test_fixed_backlog_opens_only_latest_slot(pm_app):
+    sessions = pm_app.state.SessionLocal
+    with browser(pm_app) as client:
+        plan = create_plan(client, interval_unit="day", lead_days=0, next_due_at="2025-06-01")
+        assert service.generate(sessions, now=JAN_29) == 1
+        assert service.generate(sessions, now=JAN_29) == 0
+        assert client.get(plan_path(plan)).json()["next_due_at"] == "2026-01-30T05:00:00Z"
+
+    with sessions() as db:
+        rows = db.scalars(select(Occurrence).order_by(Occurrence.due_at)).all()
+        skipped = rows[:-2]
+        start, last = date(2025, 6, 1), date(2026, 1, 29)
+        assert [row.due_at[:10] for row in skipped] == [
+            (start + timedelta(days=days)).isoformat() for days in range((last - start).days)
+        ]
+        assert all(row.status == "skipped" and row.work_order_id is None for row in skipped)
+        latest, future = rows[-2:]
+        order, = db.scalars(select(WorkOrder)).all()
+        assert (latest.due_at, latest.status, latest.work_order_id) == ("2026-01-29T05:00:00Z", "open", order.id)
+        assert order.source == "pm"
+        assert (future.status, future.work_order_id) == ("scheduled", None)
+
+
+def test_fixed_catch_up_preserves_linked_occurrences(pm_app):
+    sessions = pm_app.state.SessionLocal
+    with browser(pm_app) as client:
+        plan = create_plan(client, interval_unit="day", lead_days=0, next_due_at="2026-01-26")
+    with sessions.begin() as db:
+        original = db.scalar(select(Occurrence).where(Occurrence.plan_id == plan["id"]))
+        open_order = workorders.create_work_order(db, {"title": "Inspect coupling guard"}, source="pm", commit=False)
+        original.status, original.work_order_id = "open", open_order.id
+        closed_order = workorders.create_work_order(
+            db, {"title": "Inspect seal", "status": "closed"}, source="pm", commit=False,
+        )
+        db.add(Occurrence(id="pmo_closed", plan_id=plan["id"], due_at="2026-01-27T05:00:00Z",
+                          status="done", work_order_id=closed_order.id))
+        expected = [(original.id, "open", open_order.id), ("pmo_closed", "done", closed_order.id)]
+    assert service.generate(sessions, now=JAN_29) == 1
+    with sessions() as db:
+        rows = db.scalars(select(Occurrence).order_by(Occurrence.due_at)).all()
+        assert [(row.id, row.status, row.work_order_id) for row in rows[:2]] == expected
+        assert [row.status for row in rows[2:]] == ["skipped", "open", "scheduled"]
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+def test_floating_early_close_advances_to_available_slot(pm_app, monkeypatch, occupied):
+    sessions = pm_app.state.SessionLocal
+    with browser(pm_app) as client:
+        plan = create_plan(client, recurrence="floating", interval_count=1, interval_unit="week",
+                           lead_days=30, next_due_at="2026-02-25")
+        assert service.generate(sessions, now=JAN_29) == 1
+        with sessions.begin() as db:
+            occurrence = db.scalar(select(Occurrence).where(Occurrence.plan_id == plan["id"]))
+            first_order_id = occurrence.work_order_id
+            if occupied:
+                db.add_all([
+                    Occurrence(id="pmo_done", plan_id=plan["id"], due_at="2026-02-06T05:00:00Z", status="done"),
+                    Occurrence(id="pmo_skipped", plan_id=plan["id"], due_at="2026-02-13T05:00:00Z", status="skipped"),
+                ])
+        close(sessions, first_order_id, "2026-01-30T05:00:00Z", monkeypatch)
+        next_due = "2026-02-20T05:00:00Z" if occupied else "2026-02-06T05:00:00Z"
+        assert client.get(plan_path(plan)).json()["next_due_at"] == next_due
+        assert service.generate(sessions, now=datetime(2026, 1, 30, 16, tzinfo=UTC)) == 1
+        with sessions() as db:
+            order, = db.scalars(select(WorkOrder).where(WorkOrder.id != first_order_id)).all()
+            assert order.source == "pm" and order.due_at == next_due
+
+
+@pytest.mark.parametrize("recurrence", ["fixed", "floating"])
+def test_generate_replaces_deleted_work_order_on_same_occurrence(pm_app, recurrence):
+    sessions = pm_app.state.SessionLocal
+    with browser(pm_app) as client:
+        plan = create_plan(client, recurrence=recurrence)
+        assert service.generate(sessions, now=JAN_29) == 1
+        with sessions.begin() as db:
+            occurrence = db.scalar(select(Occurrence).where(Occurrence.status == "open"))
+            occurrence_id, old_order_id, due_at = occurrence.id, occurrence.work_order_id, occurrence.due_at
+            db.delete(db.get(WorkOrder, old_order_id))
+        with sessions() as db:
+            assert db.get(Occurrence, occurrence_id).work_order_id is None
+        assert service.generate(sessions, now=JAN_29) == 1
+        assert service.generate(sessions, now=JAN_29) == 0
+        with sessions() as db:
+            occurrence = db.get(Occurrence, occurrence_id)
+            order, = db.scalars(select(WorkOrder)).all()
+            assert (occurrence.plan_id, occurrence.due_at, occurrence.status) == (plan["id"], due_at, "open")
+            assert occurrence.work_order_id == order.id != old_order_id
+            assert order.due_at == due_at and order.source == "pm"
+
+
+def test_generation_continues_after_one_plan_fails(pm_app, monkeypatch):
+    sessions = pm_app.state.SessionLocal
+    with browser(pm_app) as client:
+        first, second = sorted(
+            [create_plan(client, title="Inspect pump"), create_plan(client, title="Inspect coupling")],
+            key=lambda plan: plan["id"],
+        )
+    create = workorders.create_work_order
+
+    def fail_first(db, data, **kwargs):
+        if data["title"].endswith(first["title"]):
+            raise RuntimeError("abort first plan")
+        return create(db, data, **kwargs)
+
+    logger = Mock()
+    monkeypatch.setattr(service, "log", logger)
+    monkeypatch.setattr(workorders, "create_work_order", fail_first)
+    assert service.generate(sessions, now=JAN_29) == 1
+    logger.exception.assert_called_once_with("PM generation failed for plan %s", first["id"])
+    with sessions() as db:
+        order, = db.scalars(select(WorkOrder)).all()
+        assert order.title.endswith(second["title"])
+        occurrence, = db.scalars(select(Occurrence).where(Occurrence.plan_id == first["id"])).all()
+        assert occurrence.status == "scheduled" and occurrence.work_order_id is None
+
+
+def test_pm_worker_survives_unexpected_exception(monkeypatch):
+    retried = Event()
+    first_tick = Event()
+
+    def generate(_sessions):
+        if not first_tick.is_set():
+            first_tick.set()
+            raise RuntimeError("abort first tick")
+        retried.set()
+
+    logger = Mock()
+    monkeypatch.setattr(job, "log", logger)
+    monkeypatch.setattr(job, "generate", generate)
+    worker = job.PMWorker(None, None, interval=0.01)
+    worker.start()
+    try:
+        assert retried.wait(5)
+        assert worker.thread.is_alive()
+        logger.exception.assert_called_once_with("PM schedule generation failed")
+    finally:
+        worker.stop()
+    assert not worker.thread.is_alive()
 
 
 def test_month_anchor_and_dst():

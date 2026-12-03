@@ -64,16 +64,17 @@ deletion clears the equipment link and prevents the plan from generating work.
 
 Fixed recurrence advances from its schedule. A monthly plan uses the original
 day where possible and the last day of shorter months. Floating recurrence
-advances from a work order's actual closing time if the new due instant falls
-after the closed occurrence's due instant. The equipment's site timezone
-determines local dates. Dates entered without times start at local midnight.
+advances from a work order's actual closing time. If that date already has
+a completed or skipped occurrence, it advances by another interval. The
+equipment's site timezone determines local dates. Dates entered without times start at local midnight.
 An ambiguous wall time uses the first occurrence, and a time in a DST gap
 moves forward by the gap. Stored instants use UTC.
 
 The next active slot appears on the calendar before it opens. The generator
 locks one plan per transaction, uses the unique plan and due instant to locate
-the occurrence, and links its work order before committing. A fixed plan can
-catch up in batches of up to 100 slots per pass. Floating plans wait for close.
+the occurrence, and links its work order before committing. A fixed plan that
+is behind opens one job for the latest eligible slot and marks earlier unopened
+slots skipped. Floating plans wait for close.
 Linked templates are referenced by name in generated work orders.
 
 The next PM change will add meter-based recurrence through

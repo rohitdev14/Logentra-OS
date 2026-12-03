@@ -1,5 +1,6 @@
 """Plan changes, scheduled work generation, and close handling."""
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException
@@ -14,7 +15,8 @@ from . import schedule
 from .models import Occurrence, Plan
 
 PENDING = ("scheduled", "open")
-MAX_SLOTS_PER_PASS = 100
+# Alembic configures the root logger during startup migrations.
+log = logging.getLogger()
 
 
 def clock():
@@ -95,46 +97,85 @@ def open_order_exists(db, plan_id):
     ).limit(1)) is not None
 
 
+def missing_order(occurrence):
+    return occurrence.status in PENDING and occurrence.work_order_id is None
+
+
+def open_work_order(db, plan, occurrence):
+    if not missing_order(occurrence):
+        return 0
+    template = db.get(Template, plan.template_id) if plan.template_id else None
+    assignee = db.get(User, plan.assignee_id) if plan.assignee_id else None
+    notes = [plan.instructions, f"PM plan {plan.id}"]
+    if template:
+        notes.append(f"Template: {template.name}")
+    order = workorders.create_work_order(db, {
+        "title": f"{plan.equipment.tag} · {plan.title}", "description": "\n".join(filter(None, notes)),
+        "equipment_id": plan.equipment_id, "priority": plan.priority, "due_at": occurrence.due_at,
+        "assignee_id": assignee.id if assignee and eligible_assignee(assignee, plan.equipment) else None,
+    }, actor="system", source="pm", commit=False)
+    occurrence.work_order_id = order.id
+    occurrence.status = "open"
+    return 1
+
+
+def orphaned_occurrences():
+    return select(Occurrence).where(Occurrence.status == "open", Occurrence.work_order_id.is_(None))
+
+
+def generate_fixed(db, plan, now, zone):
+    # Restore previously opened slots even if the fixed cursor has already advanced.
+    created = 0
+    for occurrence in db.scalars(orphaned_occurrences().where(
+        Occurrence.plan_id == plan.id, Occurrence.due_at < plan.next_due_at,
+    ).order_by(Occurrence.due_at)):
+        created += open_work_order(db, plan, occurrence)
+
+    while schedule.lead_reached(plan.next_due_at, plan.lead_days, now, zone):
+        try:
+            following = schedule.next_fixed(plan, zone)
+        except (ValueError, OverflowError):
+            # Leave the last generated occurrence intact at the end of the supported calendar.
+            plan.active = 0
+            following = None
+        earlier_slot = following is not None and schedule.lead_reached(following, plan.lead_days, now, zone)
+        occurrence = occurrence_at(db, plan, plan.next_due_at)
+        if occurrence is None:
+            occurrence = Occurrence(id=uid("pmo"), plan_id=plan.id, due_at=plan.next_due_at, status="scheduled")
+            db.add(occurrence)
+        if earlier_slot:
+            if missing_order(occurrence):
+                occurrence.status = "skipped"
+        else:
+            created += open_work_order(db, plan, occurrence)
+        if following is None:
+            break
+        plan.next_due_at = following
+        plan.updated_at = schedule.utc_text(now)
+    return created
+
+
 def generate_plan(db, plan_id, now):
     plan = lock_plan(db, plan_id)
     if not plan or not plan.active or not plan.equipment:
         return 0
     zone = sitetime.zone_for_equipment(db, plan.equipment)
-    if plan.recurrence == "floating" and open_order_exists(db, plan.id):
-        return 0
-
-    created = 0
-    for _ in range(MAX_SLOTS_PER_PASS):
+    if plan.recurrence == "floating":
+        if open_order_exists(db, plan.id):
+            return 0
+        orphan = db.scalar(orphaned_occurrences().where(
+            Occurrence.plan_id == plan.id,
+        ).order_by(Occurrence.due_at).limit(1))
+        if orphan is not None:
+            return open_work_order(db, plan, orphan)
         if not schedule.lead_reached(plan.next_due_at, plan.lead_days, now, zone):
-            break
+            return 0
         occurrence = occurrence_at(db, plan, plan.next_due_at)
         if occurrence is None:
             occurrence = Occurrence(id=uid("pmo"), plan_id=plan.id, due_at=plan.next_due_at, status="scheduled")
             db.add(occurrence)
-            db.flush()
-        if occurrence.status == "scheduled" and not occurrence.work_order_id:
-            template = db.get(Template, plan.template_id) if plan.template_id else None
-            assignee = db.get(User, plan.assignee_id) if plan.assignee_id else None
-            notes = [plan.instructions, f"PM plan {plan.id}"]
-            if template:
-                notes.append(f"Template: {template.name}")
-            order = workorders.create_work_order(db, {
-                "title": f"{plan.equipment.tag} · {plan.title}", "description": "\n".join(filter(None, notes)),
-                "equipment_id": plan.equipment_id, "priority": plan.priority, "due_at": occurrence.due_at,
-                "assignee_id": assignee.id if assignee and eligible_assignee(assignee, plan.equipment) else None,
-            }, actor="system", source="pm", commit=False)
-            occurrence.work_order_id = order.id
-            occurrence.status = "open"
-            created += 1
-        if plan.recurrence == "floating":
-            break
-        try:
-            plan.next_due_at = schedule.next_fixed(plan, zone)
-        except (ValueError, OverflowError):
-            # Leave the last generated occurrence intact at the end of the supported calendar.
-            plan.active = 0
-            break
-        plan.updated_at = schedule.utc_text(now)
+        return open_work_order(db, plan, occurrence)
+    created = generate_fixed(db, plan, now, zone)
     schedule_next(db, plan)
     return created
 
@@ -143,18 +184,28 @@ def generate(session_factory, *, now=None):
     """Open eligible work, serializing each plan in its own transaction."""
     now = clock() if now is None else now
     with session_factory() as db:
-        candidates = db.scalars(
-            select(Plan).where(Plan.active == 1, Plan.equipment_id.is_not(None))
+        has_orphan = orphaned_occurrences().where(Occurrence.plan_id == Plan.id).exists()
+        candidates = db.execute(
+            select(Plan, has_orphan).where(Plan.active == 1, Plan.equipment_id.is_not(None))
             .options(joinedload(Plan.equipment)).order_by(Plan.id)
         )
-        eligible = [
-            plan.id for plan in candidates
-            if schedule.lead_reached(plan.next_due_at, plan.lead_days, now, sitetime.zone_for_equipment(db, plan.equipment))
-        ]
+        eligible = []
+        for plan, orphan in candidates:
+            try:
+                zone = sitetime.zone_for_equipment(db, plan.equipment)
+                if orphan or schedule.lead_reached(plan.next_due_at, plan.lead_days, now, zone):
+                    eligible.append(plan.id)
+            except Exception:
+                log.exception("Could not check PM plan %s", plan.id)
     count = 0
     for plan_id in eligible:
-        with session_factory.begin() as db:
-            count += generate_plan(db, plan_id, now)
+        try:
+            with session_factory.begin() as db:
+                created = generate_plan(db, plan_id, now)
+        except Exception:
+            log.exception("PM generation failed for plan %s", plan_id)
+        else:
+            count += created
     return count
 
 
@@ -169,16 +220,21 @@ def on_work_order_closed(db, event):
     occurrence.status = "done"
     if plan and plan.active and plan.recurrence == "floating" and plan.equipment:
         zone = sitetime.zone_for_equipment(db, plan.equipment)
+        periods = 1
         try:
-            following = schedule.next_floating(plan, order.closed_at, zone)
+            while True:
+                following = schedule.next_floating(plan, order.closed_at, zone, periods=periods)
+                existing = occurrence_at(db, plan, following)
+                if existing is None or existing.status not in ("done", "skipped"):
+                    break
+                periods += 1
         except (ValueError, OverflowError):
             plan.active = 0
             return
-        if following > occurrence.due_at:
-            db.execute(delete(Occurrence).where(Occurrence.plan_id == plan.id, Occurrence.status == "scheduled"))
-            plan.next_due_at = following
-            plan.updated_at = event.at
-            schedule_next(db, plan)
+        db.execute(delete(Occurrence).where(Occurrence.plan_id == plan.id, Occurrence.status == "scheduled"))
+        plan.next_due_at = following
+        plan.updated_at = event.at
+        schedule_next(db, plan)
 
 
 def seed_demo(context):
