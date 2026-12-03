@@ -21,7 +21,7 @@ from logentra_server.config import load_settings
 from logentra_server.database import MigrationRequired, alembic_config, make_engine, run_migrations
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = "pm_0001"
+HEAD = "pm_0002"
 
 
 def cli(*args, db_url, **overrides):

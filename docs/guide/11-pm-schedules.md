@@ -26,4 +26,16 @@ Use calendar plans to schedule recurring maintenance and open jobs on the work o
 
 Supervisors and admins can manage plans. Technicians can view the plan list and calendar.
 
+## Create a meter plan
+
+1. Open `PM schedules`, select `New plan`, then choose `Meter` under `Trigger`.
+2. Choose P-101 under **Equipment** and enter a **Title**. Choose Run hours under `Meter parameter`.
+3. Enter 250 under `Meter interval` and enter the first threshold under `Next due reading`.
+4. Enter 40 under `Meter lead` to let the work order open up to 40 hours before the threshold. Use `Rollover value` only when the counter wraps at a known value.
+5. Select `Save plan`. The plan list shows the latest reading and the next due reading in hours.
+
+When a reading reaches the lead window, a work order appears on the board and its occurrence appears on the calendar. While that order is pending, new readings update the meter without opening another order. Move the job to **closed** on **Work orders** to set the next threshold from the latest reading.
+
+Select `Print` to print the displayed calendar month.
+
 [Back to the guide](README.md)

@@ -1,4 +1,5 @@
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from threading import Barrier, Event
@@ -10,11 +11,12 @@ from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from logentra_server import modules, workorders
+from logentra_server import service as core_service
 from logentra_server.app import create_app
 from logentra_server.auth import ALL_PERMISSIONS, create_session
 from logentra_server.config import Settings, load_settings
 from logentra_server.database import migration_revisions, require_current_revision
-from logentra_server.models import Equipment, Record, Role, Site, Template, User, WorkOrder
+from logentra_server.models import Equipment, OutboundWebhook, Parameter, Reading, Record, Role, Site, Template, User, WebhookDelivery, WorkOrder
 from logentra_server.modules.pm_schedules import job, schedule, service
 from logentra_server.modules.pm_schedules.models import Occurrence, Plan
 from test_modules import browser
@@ -79,7 +81,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get(PATH + "/plans").json() == {"plans": []}
         nav, = client.get("/api/bootstrap").json()["modules"]
         assert (nav["name"], nav["label"], nav["permission"]) == ("pm_schedules", "PM schedules", "pm.read")
-        assert migration_revisions(app.state.engine) == ({"pm_0001"}, {"pm_0001"})
+        assert migration_revisions(app.state.engine) == ({"pm_0002"}, {"pm_0002"})
         require_current_revision(app.state.engine)
     config = tmp_path / "pm.yaml"
     config.write_text("modules:\n  enabled: [pm_schedules]\n", encoding="utf-8")
@@ -377,7 +379,9 @@ def test_generation_continues_after_one_plan_fails(pm_app, monkeypatch):
         return create(db, data, **kwargs)
 
     logger = Mock()
-    monkeypatch.setattr(service, "log", logger)
+    module_logging = Mock()
+    module_logging.getLogger.return_value = logger
+    monkeypatch.setattr(service, "logging", module_logging)
     monkeypatch.setattr(workorders, "create_work_order", fail_first)
     assert service.generate(sessions, now=JAN_29) == 1
     logger.exception.assert_called_once_with("PM generation failed for plan %s", first["id"])
@@ -399,7 +403,9 @@ def test_pm_worker_survives_unexpected_exception(monkeypatch):
         retried.set()
 
     logger = Mock()
-    monkeypatch.setattr(job, "log", logger)
+    module_logging = Mock()
+    module_logging.getLogger.return_value = logger
+    monkeypatch.setattr(job, "logging", module_logging)
     monkeypatch.setattr(job, "generate", generate)
     worker = job.PMWorker(None, None, interval=0.01)
     worker.start()
@@ -424,20 +430,26 @@ def test_month_anchor_and_dst():
 def test_repeatable_demo(client):
     response = client.post("/api/demo")
     assert response.status_code == 200, response.text
-    plan, = client.get(PATH + "/plans").json()["plans"]
+    plans = client.get(PATH + "/plans").json()["plans"]
+    plan, hours = sorted(plans, key=lambda row: row["trigger"])
     assert (plan["title"], plan["equipment_tag"], plan["template_id"]) == (
         "Monthly pump inspection", "P-101", "tpl_pump",
     )
     assert plan["active"] and plan["due"]
+    assert hours["equipment_tag"] == "P-101" and hours["meter_parameter"] == "run_hours"
+    assert hours["meter_current"] == 3920 and hours["meter_interval"] == 250 and not hours["due"]
     with client.app.state.SessionLocal.begin() as db:
         occurrence, = db.scalars(select(Occurrence)).all()
         assert occurrence.status == "scheduled"
+        assert db.scalar(select(WorkOrder.id).where(WorkOrder.source == "pm")) is None
+        values = db.scalars(select(Reading.value).where(Reading.parameter_key == "run_hours").order_by(Reading.ts)).all()
+        assert values == list(range(3800, 3921, 6))
         occurrence_id = occurrence.id
         context = modules.DemoContext(db, client.app.state.storage, "demo", None, ("eq_p101",))
         service.seed_demo(context)
     with client.app.state.SessionLocal() as db:
         assert list(db.scalars(select(Occurrence.id))) == [occurrence_id]
-    assert client.get(PATH + "/plans").json()["plans"] == [plan]
+    assert client.get(PATH + "/plans").json()["plans"] == plans
 
 
 def test_pm_page(tmp_path, unused_tcp_port):
@@ -458,11 +470,24 @@ def test_pm_page(tmp_path, unused_tcp_port):
                 expect(page.get_by_role("button", name="Reload fictional demo", exact=True)).to_be_visible(timeout=20000)
                 page.get_by_role("button", name="PM schedules", exact=True).click()
                 expect(page.get_by_role("button", name="Monthly pump inspection", exact=True)).to_be_visible()
+                expect(page.get_by_text("3,920 / 3,995 h")).to_be_visible()
+                expect(page.get_by_role("button", name="Print", exact=True)).to_be_visible()
                 expect(page.get_by_role("table", name="PM calendar")).to_be_visible()
                 page.get_by_role("button", name="Next month").click()
                 expect(page.get_by_role("table", name="PM calendar")).to_be_visible()
                 page.get_by_role("button", name="New plan").click()
                 expect(page.get_by_role("button", name="Save plan")).to_be_visible()
+                page.get_by_label("Trigger").select_option("meter")
+                page.get_by_label("Equipment", exact=True).select_option("eq_p101")
+                page.get_by_label("Meter parameter").select_option("run_hours")
+                page.get_by_label("Title", exact=True).fill("Check the pump by meter")
+                page.get_by_label("Meter interval").fill("200")
+                page.get_by_label("Next due reading").fill("4200")
+                page.get_by_role("button", name="Save plan").click()
+                expect(page.get_by_role("heading", name="Check the pump by meter")).to_be_visible()
+                page.evaluate("window.print = () => { window.printed = true; }")
+                page.get_by_role("button", name="Print", exact=True).click()
+                assert page.evaluate("window.printed")
             finally:
                 chromium.close()
     finally:
@@ -482,5 +507,189 @@ def test_pm_guide_is_published_once():
     assert b'href="11-pm-schedules.html"' in output[Path("index.html")]
     assert b'id="create-a-plan"' in output[filename]
     labels = manifest.assets_path.joinpath(manifest.script).read_text(encoding="utf-8")
-    for label in ("PM schedules", "New plan", "Save plan", "Next due date", "Lead days", "Previous month"):
-        assert label in labels and label in manifest.guide_pages[0].read_text(encoding="utf-8")
+    guide_labels = re.findall(r"`([^`]+)`", manifest.guide_pages[0].read_text(encoding="utf-8"))
+    assert guide_labels and all(label in labels for label in guide_labels)
+
+
+METER_PLAN = {
+    "equipment_id": "eq_p101", "title": "Inspect pump by run hours", "trigger": "meter",
+    "meter_parameter": "run_hours", "meter_interval": 100, "meter_next_due": 500, "meter_lead": 20,
+}
+
+
+def ensure_meter_point(app):
+    with app.state.SessionLocal.begin() as db:
+        db.add(Parameter(id="run_hours_p101", equipment_id="eq_p101", key="run_hours", label="Run hours", unit="h"))
+
+
+def add_meter_plan(client, **changes):
+    response = client.post(PATH + "/plans", json={**METER_PLAN, **changes})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def sample(value, seconds, *, quality="good", parameter="run_hours", equipment="eq_p101"):
+    return {"equipment_id": equipment, "parameter": parameter, "value": value, "quality": quality,
+            "ts": f"2026-01-29T16:00:{seconds:02}Z", "id": f"rd_{equipment}_{parameter}_{seconds}"}
+
+
+def ingest(app, *readings, fire_webhooks=True):
+    with app.state.SessionLocal() as db:
+        return core_service.ingest_readings(db, list(readings), fire_webhooks=fire_webhooks)
+
+
+def test_meter_migration_batch_and_close(database_url, settings, monkeypatch):
+    from alembic import command
+    from sqlalchemy import text
+
+    from logentra_server.database import alembic_config, make_engine
+
+    settings.database_url = database_url
+    settings.role = "web"
+    command.upgrade(alembic_config(database_url, settings=settings), "pm_0001")
+    engine = make_engine(database_url)
+    try:
+        with engine.begin() as db:
+            db.execute(text("""
+                INSERT INTO pm_plans (id, title, instructions, priority, interval_count, interval_unit,
+                    recurrence, lead_days, next_due_at, anchor_local, active, created_at, updated_at)
+                VALUES ('legacy', 'Inspect pump', '', 'medium', 1, 'month', 'fixed', 0,
+                    '2026-02-01T00:00:00Z', '2026-02-01T00:00:00', 0, '2026-01-01', '2026-01-01')
+            """))
+            db.execute(text("""
+                INSERT INTO pm_occurrences (id, plan_id, due_at, status)
+                VALUES ('legacy_slot', 'legacy', '2026-02-01T00:00:00Z', 'scheduled')
+            """))
+    finally:
+        engine.dispose()
+    app = create_app(settings)
+    seed_equipment(app)
+    ensure_meter_point(app)
+    sessions = app.state.SessionLocal
+    require_current_revision(app.state.engine)
+    with sessions() as db:
+        assert db.get(Plan, "legacy").trigger == "calendar"
+        assert db.get(Occurrence, "legacy_slot").due_meter is None
+    with browser(app) as client:
+        plan = add_meter_plan(client)
+        assert plan["next_due_local"] is None and plan["meter_current"] is None
+        assert service.generate(sessions, now=JAN_29) == 0
+        crossing = sample(490, 2, quality="uncertain")
+        ingest(app, sample(675, 3), crossing, sample(1000, 1, quality="bad"),
+               sample(900, 4, equipment="eq_p102"))
+        ingest(app, sample(700, 5, quality="substituted"), sample(1000, 6, quality="bad"))
+        progress = client.get(plan_path(plan)).json()
+        assert (progress["meter_current"], progress["meter_unit"], progress["due"], progress["overdue"]) == (700, "h", True, True)
+        with sessions() as db:
+            row, = db.scalars(select(Occurrence).where(Occurrence.plan_id == plan["id"])).all()
+            order, = db.scalars(select(WorkOrder).where(WorkOrder.source == "pm")).all()
+            order_id = order.id
+            assert (row.due_meter, row.due_at, row.work_order_id) == (500, crossing["ts"], order_id)
+            assert order.parameter_key == "run_hours" and order.linked_reading_id == crossing["id"]
+            with pytest.raises(IntegrityError), db.begin_nested():
+                db.add(Occurrence(id="pmo_duplicate", plan_id=plan["id"], due_at="2026-01-30T00:00:00Z",
+                                  due_meter=500, status="done"))
+                db.flush()
+        close(sessions, order_id, "2026-02-04T15:00:00Z", monkeypatch)
+        after = client.get(plan_path(plan)).json()
+        assert after["meter_next_due"] == 800 and after["meter_last"] == 700
+        assert not after["due"] and not after["overdue"]
+
+
+@pytest.mark.parametrize("rollover", [None, 1000])
+def test_meter_drop_reset_or_rollover(pm_app, rollover):
+    ensure_meter_point(pm_app)
+    ingest(pm_app, sample(950, 0))
+    with browser(pm_app) as client:
+        plan = add_meter_plan(client, meter_next_due=1020, meter_lead=0, meter_rollover=rollover)
+        ingest(pm_app, sample(30, 1))
+        after = client.get(plan_path(plan)).json()
+        if rollover:
+            assert after["meter_last"] == after["meter_current"] == 1030
+            assert after["meter_next_due"] == 1020
+        else:
+            assert after["meter_last"] == after["meter_current"] == 30
+            assert after["meter_next_due"] == 100 and not after["due"]
+        with pm_app.state.SessionLocal() as db:
+            orders = db.scalars(select(WorkOrder).where(WorkOrder.source == "pm")).all()
+            assert len(orders) == bool(rollover)
+
+
+def test_meter_quiet_ingest_and_regeneration(pm_app):
+    ensure_meter_point(pm_app)
+    sessions = pm_app.state.SessionLocal
+    with sessions.begin() as db:
+        db.add(OutboundWebhook(id="pm_hook", url="https://example.invalid/pump", events='["workorder.created"]',
+                               created_at="2026-01-29T16:00:00Z"))
+    with browser(pm_app) as client:
+        plan = add_meter_plan(client)
+        reading = sample(480, 1)
+        ingest(pm_app, reading, fire_webhooks=False)
+        ingest(pm_app, reading, fire_webhooks=False)
+        response = client.get(plan_path(plan)).json()
+        assert response["due"] and not response["overdue"]
+        with sessions.begin() as db:
+            assert db.scalar(select(WebhookDelivery)) is None
+            occurrence, = db.scalars(select(Occurrence)).all()
+            occurrence_id, old_id = occurrence.id, occurrence.work_order_id
+            db.delete(db.get(WorkOrder, old_id))
+        assert service.generate(sessions, now=JAN_29) == 1
+        assert service.generate(sessions, now=JAN_29) == 0
+        with sessions() as db:
+            row, = db.scalars(select(Occurrence)).all()
+            order, = db.scalars(select(WorkOrder)).all()
+            assert row.id == occurrence_id and row.due_meter == 500 and row.work_order_id != old_id
+            assert order.id == row.work_order_id and order.source == "pm" and order.linked_reading_id == reading["id"]
+
+
+def test_concurrent_meter_ingests_cannot_duplicate(database_url, settings):
+    settings.database_url = database_url
+    settings.role = "web"
+    app = create_app(settings)
+    seed_equipment(app)
+    ensure_meter_point(app)
+    with browser(app) as client:
+        add_meter_plan(client)
+        start = Barrier(2)
+
+        def cross(seconds):
+            start.wait(timeout=10)
+            ingest(app, sample(490 + seconds, seconds))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(cross, number) for number in (1, 2)]
+            for future in jobs:
+                future.result(timeout=20)
+        with app.state.SessionLocal() as db:
+            row, = db.scalars(select(Occurrence)).all()
+            order, = db.scalars(select(WorkOrder)).all()
+            assert row.work_order_id == order.id and order.source == "pm"
+
+
+def test_meter_api_excludes_calendar_fields_and_validates_parameter(pm_app):
+    ensure_meter_point(pm_app)
+    with browser(pm_app) as client:
+        assert client.get(PATH + "/options").json()["parameters"] == [{
+            "id": "run_hours_p101", "key": "run_hours", "unit": "h", "label": "Run hours", "equipment_id": "eq_p101",
+        }]
+        for invalid in ({"recurrence": "fixed"}, {"meter_interval": 0}, {"meter_lead": -1}, {"meter_rollover": 0}):
+            assert client.post(PATH + "/plans", json={**METER_PLAN, **invalid}).status_code == 422
+        assert client.post(PATH + "/plans", json={**METER_PLAN, "meter_parameter": "missing"}).status_code == 404
+        plan = add_meter_plan(client)
+        assert client.patch(plan_path(plan), json={"lead_days": 2}).status_code == 422
+        assert client.patch(plan_path(plan), json={"meter_parameter": "missing"}).status_code == 404
+        assert client.patch(plan_path(plan), json={"meter_interval": 250}).json()["meter_interval"] == 250
+        assert client.post(PATH + "/plans", json={**BASE_PLAN, "meter_interval": 2}).status_code == 422
+
+
+def test_meter_ingest_without_module(settings):
+    settings.modules.enabled = []
+    settings.role = "web"
+    app = create_app(settings)
+    seed_equipment(app)
+    ensure_meter_point(app)
+    with browser(app):
+        assert ingest(app, sample(500, 1))["added"] == 1
+        with app.state.SessionLocal() as db:
+            assert not inspect(app.state.engine).has_table("pm_plans")
+            assert db.scalar(select(WorkOrder)) is None

@@ -21,14 +21,22 @@
     return row.due ? '<span class="pill open">Due</span>' : '<span class="pill review">Upcoming</span>';
   }
 
+  function progress(plan) {
+    if (plan.trigger === "calendar") return plan.next_due_local.slice(0, 10);
+    const number = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 15});
+    const current = plan.meter_current == null ? "—" : number.format(plan.meter_current);
+    return `${current} / ${number.format(plan.meter_next_due)}${plan.meter_unit ? " " + plan.meter_unit : ""}`;
+  }
+
   function planList(plans) {
     if (!plans.length) return "<p>No preventive-maintenance plans yet.</p>";
     return `<div class="table-wrap"><table><thead><tr>
-      <th>Plan</th><th>Equipment</th><th>Interval</th><th>Next due date</th><th>Status</th>
+      <th>Plan</th><th>Equipment</th><th>Interval</th><th>Next due date or meter progress</th><th>Status</th>
     </tr></thead><tbody>${plans.map(plan => `<tr>
       <td>${button(plan.title, "view", plan.id)}</td><td>${escape(plan.equipment_tag || "Equipment removed")}</td>
-      <td>Every ${plan.interval_count} ${plan.interval_unit}${plan.interval_count === 1 ? "" : "s"} · ${plan.recurrence}</td>
-      <td>${escape(plan.next_due_local.slice(0, 10))}</td>
+      <td>${plan.trigger === "meter" ? `Every ${escape(plan.meter_interval)} ${escape(plan.meter_unit || "units")}`
+        : `Every ${plan.interval_count} ${plan.interval_unit}${plan.interval_count === 1 ? "" : "s"} · ${plan.recurrence}`}</td>
+      <td>${escape(progress(plan))}</td>
       <td>${plan.active ? "Active" : "Inactive"} ${plan.active || plan.overdue ? badges(plan) : ""}</td>
     </tr>`).join("")}</tbody></table></div>`;
   }
@@ -48,6 +56,8 @@
       for (let day = start; day < start + 7; day++) {
         const entries = (items.get(day) || []).map(row => `<li>
           ${button(`${row.equipment_tag || ""} ${row.plan_title}`.trim(), "view", row.plan_id)}
+          <span class="print-only">${escape(`${row.equipment_tag || ""} ${row.plan_title}`.trim())}</span>
+          ${row.due_meter == null ? "" : `<span>Meter ${escape(row.due_meter)}</span>`}
           ${badges(row)}
           ${row.work_order_id && window.LogbookV4.can("workorders.read")
             ? `<button type="button" class="btn btn-sm" data-act="wo-open" data-id="${escape(row.work_order_id)}">Work order</button>` : ""}
@@ -66,7 +76,7 @@
   function select(field, choices, value, placeholder = "", disabled = false) {
     const options = choices.map(({id, label}) =>
       `<option value="${escape(id)}" ${value === id ? "selected" : ""}>${escape(label)}</option>`);
-    return `<select name="${field}" ${disabled ? "disabled" : ""}>
+    return `<select id="pm-${field}" name="${field}" ${disabled ? "disabled" : ""}>
       ${placeholder ? `<option value="">${escape(placeholder)}</option>` : ""}${options.join("")}</select>`;
   }
 
@@ -77,30 +87,72 @@
     return `<form class="card" data-pm-form>
       <h3>${plan.id ? "Edit plan" : "New plan"}</h3>
       <div class="grid-2">
-        <label>Equipment ${select("equipment_id", options.equipment, plan.equipment_id, "Choose equipment", !!plan.id)}</label>
+        <div><label for="pm-equipment_id">Equipment</label>
+          ${select("equipment_id", options.equipment, plan.equipment_id, "Choose equipment", !!plan.id)}</div>
+        <div><label for="pm-trigger">Trigger</label>
+          ${select("trigger", [{id: "calendar", label: "Calendar"}, {id: "meter", label: "Meter"}], plan.trigger || "calendar", "", !!plan.id)}</div>
         <label>Title <input name="title" required maxlength="200" value="${escape(plan.title)}"></label>
         <label>Template ${select("template_id", options.templates, plan.template_id, "None")}</label>
         <label>Priority ${select("priority", choices(["low", "medium", "high", "urgent"]), plan.priority || "medium")}</label>
         <label>Assignee ${select("assignee_id", options.assignees, plan.assignee_id, "Unassigned")}</label>
         <label>Instructions <textarea name="instructions" maxlength="10000">${escape(plan.instructions)}</textarea></label>
+      </div>
+      <fieldset class="grid-2" data-pm-fields="calendar">
         <label>Interval count <input name="interval_count" type="number" min="1" max="3650" required value="${plan.interval_count || 1}"></label>
         <label>Interval unit ${select("interval_unit", choices(["day", "week", "month"]), plan.interval_unit || "month")}</label>
         <label>Recurrence ${select("recurrence", [{id: "fixed", label: "Fixed"}, {id: "floating", label: "Floating"}], plan.recurrence || "fixed")}</label>
         <label>Lead days <input name="lead_days" type="number" min="0" max="3650" required value="${plan.lead_days || 0}"></label>
         <label>Next due date <input name="next_due_at" type="date" required value="${escape(due)}"></label>
-        <label><input name="active" type="checkbox" ${plan.active !== false ? "checked" : ""}> Active</label>
-      </div>
+      </fieldset>
+      <fieldset class="grid-2" data-pm-fields="meter">
+        <div><label for="pm-meter_parameter">Meter parameter</label><select id="pm-meter_parameter" name="meter_parameter" required></select></div>
+        <label>Meter interval <input name="meter_interval" type="number" min="0" step="any" required value="${escape(plan.meter_interval)}"></label>
+        <label>Next due reading <input name="meter_next_due" type="number" step="any" required value="${escape(plan.meter_next_due)}"></label>
+        <label>Meter lead <input name="meter_lead" type="number" min="0" step="any" required value="${escape(plan.meter_lead ?? 0)}"></label>
+        <label>Rollover value <input name="meter_rollover" type="number" min="0" step="any" value="${escape(plan.meter_rollover)}"></label>
+      </fieldset>
+      <label><input name="active" type="checkbox" ${plan.active !== false ? "checked" : ""}> Active</label>
       <button type="submit" class="btn btn-primary">Save plan</button>
       ${button("Cancel", "cancel", plan.id)}
     </form>`;
   }
 
+  function bindForm(formElement, plan, options) {
+    const fields = formElement.elements;
+    function showFields() {
+      for (const group of formElement.querySelectorAll("[data-pm-fields]")) {
+        group.disabled = group.dataset.pmFields !== fields.trigger.value;
+        group.hidden = group.disabled;
+        group.style.display = group.hidden ? "none" : "";
+      }
+    }
+    function showParameters() {
+      const select = fields.meter_parameter;
+      select.replaceChildren(new Option("Choose parameter", ""));
+      for (const point of options.parameters) {
+        if (point.equipment_id === fields.equipment_id.value) {
+          select.add(new Option(point.unit ? `${point.label} (${point.unit})` : point.label, point.key));
+        }
+      }
+      select.value = plan.meter_parameter || "";
+    }
+    fields.trigger.addEventListener("change", showFields);
+    fields.equipment_id.addEventListener("change", showParameters);
+    showFields();
+    showParameters();
+  }
+
   function bodyFromForm(formElement, plan) {
     const data = Object.fromEntries(new FormData(formElement));
     if (!plan.id && !data.equipment_id) throw new Error("Choose equipment.");
-    if (plan.id && data.next_due_at === plan.next_due_local.slice(0, 10)) delete data.next_due_at;
-    data.interval_count = Number(data.interval_count);
-    data.lead_days = Number(data.lead_days);
+    if ((plan.trigger || data.trigger) === "meter") {
+      for (const name of ["meter_interval", "meter_next_due", "meter_lead"]) data[name] = Number(data[name]);
+      data.meter_rollover = data.meter_rollover ? Number(data.meter_rollover) : null;
+    } else {
+      if (plan.id && data.next_due_at === plan.next_due_local.slice(0, 10)) delete data.next_due_at;
+      data.interval_count = Number(data.interval_count);
+      data.lead_days = Number(data.lead_days);
+    }
     data.active = formElement.elements.active.checked;
     data.template_id ||= null;
     data.assignee_id ||= null;
@@ -119,6 +171,7 @@
     function showDetail() {
       if (editing) {
         detail.innerHTML = form(editing, options);
+        bindForm(detail.querySelector("[data-pm-form]"), editing, options);
         return;
       }
       if (!selected) {
@@ -127,7 +180,7 @@
       }
       detail.innerHTML = `<div class="card">
         <h3>${escape(selected.title)}</h3><p>${escape(selected.instructions || "No instructions.")}</p>
-        <p>${escape(selected.equipment_tag || "Equipment removed")} · ${escape(selected.next_due_local.slice(0, 10))}</p>
+        <p>${escape(selected.equipment_tag || "Equipment removed")} · ${escape(progress(selected))}</p>
         ${canWrite() ? button("Edit plan", "edit", selected.id) +
           (selected.active ? button("Deactivate", "deactivate", selected.id) : "") + button("Delete plan", "delete", selected.id) : ""}
         ${button("Close details", "cancel")}
@@ -149,6 +202,10 @@
 
     async function action(name, id) {
       const path = "/plans/" + encodeURIComponent(id);
+      if (name === "print") {
+        window.print();
+        return;
+      }
       if (name === "previous" || name === "next") {
         const target = new Date(year, month + (name === "next" ? 1 : -1), 1);
         year = target.getFullYear();
@@ -217,9 +274,9 @@
     return `<section data-pm-page>
       <div class="row spread"><h2>PM schedules</h2>${canWrite() ? button("New plan", "new") : ""}</div>
       <p role="status" data-pm-report></p>
-      <div data-pm-detail></div><div data-pm-plans><p>Loading plans…</p></div>
+      <div class="no-print" data-pm-detail></div><div class="no-print" data-pm-plans><p>Loading plans…</p></div>
       <div class="card">
-        <div class="row spread">${button("Previous month", "previous")}<h3 data-pm-month>Calendar</h3>${button("Next month", "next")}</div>
+        <div class="row spread">${button("Previous month", "previous")}<h3 data-pm-month>Calendar</h3>${button("Next month", "next")}${button("Print", "print")}</div>
         <div data-pm-calendar></div>
       </div>
     </section>`;

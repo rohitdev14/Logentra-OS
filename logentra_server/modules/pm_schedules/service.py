@@ -1,22 +1,22 @@
 """Plan changes, scheduled work generation, and close handling."""
 
+from collections import defaultdict
 import logging
+from math import isfinite
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, tuple_, update
 from sqlalchemy.orm import joinedload
 
 from logentra_server import authz, sitetime, workorders
-from logentra_server.models import Equipment, Template, User, WorkOrder
+from logentra_server.models import Equipment, Reading, Template, User, WorkOrder
 from logentra_server.utils import uid
 
-from . import schedule
+from . import meter, schedule
 from .models import Occurrence, Plan
 
 PENDING = ("scheduled", "open")
-# Alembic configures the root logger during startup migrations.
-log = logging.getLogger()
 
 
 def clock():
@@ -52,7 +52,8 @@ def occurrence_at(db, plan, due_at):
 
 
 def schedule_next(db, plan):
-    if plan.active and plan.equipment_id and occurrence_at(db, plan, plan.next_due_at) is None:
+    if (plan.trigger == "calendar" and plan.active and plan.equipment_id
+            and occurrence_at(db, plan, plan.next_due_at) is None):
         db.add(Occurrence(id=uid("pmo"), plan_id=plan.id, due_at=plan.next_due_at, status="scheduled"))
 
 
@@ -70,6 +71,16 @@ def save_plan(db, plan, values, equipment, principal, now):
         assignee = authz.require_object(db, principal, "user", values["assignee_id"], "assign")
         if not eligible_assignee(assignee, equipment):
             raise HTTPException(404, "Assignee not found for this equipment")
+    parameter = values.get("meter_parameter", plan.meter_parameter)
+    if parameter is not None and equipment is not None and (
+        "meter_parameter" in values or "meter_rollover" in values
+    ):
+        pair = (equipment.id, parameter)
+        if pair not in meter.parameters(db, {pair}):
+            raise HTTPException(404, "Meter parameter not found on this equipment")
+        if parameter != plan.meter_parameter or values.get("meter_rollover", plan.meter_rollover) != plan.meter_rollover:
+            latest = meter.latest_readings(db, {pair}).get(pair)
+            values["meter_last"] = latest.value if latest is not None else None
     due_changed = values.get("next_due_at", plan.next_due_at) != plan.next_due_at
     if plan.id is not None and (due_changed or values.get("active") is False):
         db.execute(delete(Occurrence).where(Occurrence.plan_id == plan.id, Occurrence.status == "scheduled"))
@@ -101,7 +112,7 @@ def missing_order(occurrence):
     return occurrence.status in PENDING and occurrence.work_order_id is None
 
 
-def open_work_order(db, plan, occurrence):
+def open_work_order(db, plan, occurrence, *, fire_webhooks=True):
     if not missing_order(occurrence):
         return 0
     template = db.get(Template, plan.template_id) if plan.template_id else None
@@ -109,11 +120,17 @@ def open_work_order(db, plan, occurrence):
     notes = [plan.instructions, f"PM plan {plan.id}"]
     if template:
         notes.append(f"Template: {template.name}")
-    order = workorders.create_work_order(db, {
+    values = {
         "title": f"{plan.equipment.tag} · {plan.title}", "description": "\n".join(filter(None, notes)),
         "equipment_id": plan.equipment_id, "priority": plan.priority, "due_at": occurrence.due_at,
         "assignee_id": assignee.id if assignee and eligible_assignee(assignee, plan.equipment) else None,
-    }, actor="system", source="pm", commit=False)
+    }
+    if occurrence.due_meter is not None:
+        reading = db.get(Reading, occurrence.reading_id) if occurrence.reading_id else None
+        values.update(parameter_key=reading.parameter_key if reading else plan.meter_parameter,
+                      linked_reading_id=occurrence.reading_id)
+    order = workorders.create_work_order(db, values, actor="system", source="pm", commit=False,
+                                         fire_webhooks=fire_webhooks)
     occurrence.work_order_id = order.id
     occurrence.status = "open"
     return 1
@@ -159,6 +176,8 @@ def generate_plan(db, plan_id, now):
     plan = lock_plan(db, plan_id)
     if not plan or not plan.active or not plan.equipment:
         return 0
+    if plan.trigger == "meter":
+        return restore_meter_order(db, plan)
     zone = sitetime.zone_for_equipment(db, plan.equipment)
     if plan.recurrence == "floating":
         if open_order_exists(db, plan.id):
@@ -186,27 +205,106 @@ def generate(session_factory, *, now=None):
     with session_factory() as db:
         has_orphan = orphaned_occurrences().where(Occurrence.plan_id == Plan.id).exists()
         candidates = db.execute(
-            select(Plan, has_orphan).where(Plan.active == 1, Plan.equipment_id.is_not(None))
+            select(Plan, has_orphan).where(
+                Plan.active == 1, Plan.equipment_id.is_not(None), or_(Plan.trigger == "calendar", has_orphan),
+            )
             .options(joinedload(Plan.equipment)).order_by(Plan.id)
         )
         eligible = []
         for plan, orphan in candidates:
             try:
-                zone = sitetime.zone_for_equipment(db, plan.equipment)
-                if orphan or schedule.lead_reached(plan.next_due_at, plan.lead_days, now, zone):
+                if orphan or (plan.trigger == "calendar" and schedule.lead_reached(
+                    plan.next_due_at, plan.lead_days, now, sitetime.zone_for_equipment(db, plan.equipment),
+                )):
                     eligible.append(plan.id)
             except Exception:
-                log.exception("Could not check PM plan %s", plan.id)
+                logging.getLogger(__name__).exception("Could not check PM plan %s", plan.id)
     count = 0
     for plan_id in eligible:
         try:
             with session_factory.begin() as db:
                 created = generate_plan(db, plan_id, now)
         except Exception:
-            log.exception("PM generation failed for plan %s", plan_id)
+            logging.getLogger(__name__).exception("PM generation failed for plan %s", plan_id)
         else:
             count += created
     return count
+
+
+def restore_meter_order(db, plan, *, fire_webhooks=True):
+    orphan = db.scalar(orphaned_occurrences().where(
+        Occurrence.plan_id == plan.id, Occurrence.due_meter.is_not(None),
+    ).order_by(Occurrence.due_at).limit(1))
+    if orphan is not None and not open_order_exists(db, plan.id):
+        return open_work_order(db, plan, orphan, fire_webhooks=fire_webhooks)
+    return 0
+
+
+def open_meter_slot(db, plan, reading, *, fire_webhooks):
+    while plan.meter_last >= plan.meter_next_due - plan.meter_lead:
+        existing = db.scalar(select(Occurrence).where(
+            Occurrence.plan_id == plan.id, Occurrence.due_meter == plan.meter_next_due,
+        ))
+        if existing is None:
+            due_at = sitetime.utc_iso_z(reading.ts)
+            if occurrence_at(db, plan, due_at) is not None:
+                # Keep the calendar timestamp unique. A later reading can open this threshold.
+                return 0
+            occurrence = Occurrence(id=uid("pmo"), plan_id=plan.id, due_at=due_at, due_meter=plan.meter_next_due,
+                                    reading_id=reading.id, status="scheduled")
+            db.add(occurrence)
+            return open_work_order(db, plan, occurrence, fire_webhooks=fire_webhooks)
+        if existing.status in PENDING:
+            return open_work_order(db, plan, existing, fire_webhooks=fire_webhooks)
+        # A reset or manual threshold edit can revisit an already completed cycle.
+        following = plan.meter_next_due + plan.meter_interval
+        if not isfinite(following) or following <= plan.meter_next_due:
+            return 0
+        plan.meter_next_due = following
+    return 0
+
+
+def on_readings_recorded(db, event):
+    if not event.reading_ids:
+        return
+    grouped = defaultdict(list)
+    readings = db.scalars(select(Reading).where(Reading.id.in_(event.reading_ids), Reading.quality != "bad")
+                          .order_by(Reading.ts, Reading.id))
+    for reading in readings:
+        if isfinite(reading.value):
+            grouped[reading.equipment_id, reading.parameter_key].append(reading)
+    if not grouped:
+        return
+    # All ingests lock matching plans in the same order, including mixed batches.
+    identifiers = db.scalars(select(Plan.id).where(
+        Plan.active == 1, Plan.trigger == "meter", tuple_(Plan.equipment_id, Plan.meter_parameter).in_(grouped),
+    ).order_by(Plan.id)).all()
+    for identifier in identifiers:
+        plan = lock_plan(db, identifier)
+        if not plan or not plan.active or plan.trigger != "meter":
+            continue
+        samples = grouped.get((plan.equipment_id, plan.meter_parameter))
+        if not samples or not plan.equipment:
+            continue
+        fire_webhooks = not event.quiet
+        blocked = open_order_exists(db, plan.id) or restore_meter_order(db, plan, fire_webhooks=fire_webhooks)
+        for reading in samples:
+            if meter.observe(plan, reading.value) and not blocked:
+                blocked = open_meter_slot(db, plan, reading, fire_webhooks=fire_webhooks)
+
+
+def rebaseline_meter(db, plan, at):
+    pair = (plan.equipment_id, plan.meter_parameter)
+    latest = meter.latest_readings(db, {pair}).get(pair)
+    value = meter.value_and_reset(plan, latest.value)[0] if latest is not None else 0
+    following = value + plan.meter_interval
+    if not isfinite(following) or following <= value:
+        plan.active = 0
+    else:
+        plan.meter_next_due = following
+        plan.meter_last = value
+    plan.updated_at = at
+    db.execute(delete(Occurrence).where(Occurrence.plan_id == plan.id, Occurrence.status == "scheduled"))
 
 
 def on_work_order_closed(db, event):
@@ -218,6 +316,9 @@ def on_work_order_closed(db, event):
         return
     plan = lock_plan(db, occurrence.plan_id)
     occurrence.status = "done"
+    if plan and plan.active and plan.trigger == "meter":
+        rebaseline_meter(db, plan, event.at)
+        return
     if plan and plan.active and plan.recurrence == "floating" and plan.equipment:
         zone = sitetime.zone_for_equipment(db, plan.equipment)
         periods = 1
@@ -242,6 +343,11 @@ def seed_demo(context):
     equipment = db.get(Equipment, "eq_p101") if "eq_p101" in context.equipment_ids else None
     if equipment is None:
         return
+    seed_calendar_demo(db, equipment)
+    seed_meter_demo(db, equipment)
+
+
+def seed_calendar_demo(db, equipment):
     identifier = "pm_demo_pump"
     existing = db.get(Plan, identifier)
     if existing is not None:
@@ -266,3 +372,25 @@ def seed_demo(context):
     db.add(plan)
     db.flush()
     schedule_next(db, plan)
+
+
+
+def seed_meter_demo(db, equipment):
+    identifier = "pm_demo_pump_hours"
+    existing = db.get(Plan, identifier)
+    if existing is not None:
+        if existing.equipment_id == equipment.id:
+            return
+        db.delete(existing)
+        db.flush()
+    latest = meter.latest_readings(db, {(equipment.id, "run_hours")}).get((equipment.id, "run_hours"))
+    if latest is None:
+        return
+    now = schedule.utc_text(clock())
+    db.add(Plan(
+        id=identifier, equipment_id=equipment.id, title="Inspect pump by run hours",
+        instructions="Check the pump coupling guard.", priority="medium", active=1,
+        trigger="meter", meter_parameter="run_hours", meter_interval=250,
+        meter_next_due=latest.value + 75, meter_lead=40, meter_last=latest.value,
+        template_id="tpl_pump" if db.get(Template, "tpl_pump") else None, created_at=now, updated_at=now,
+    ))

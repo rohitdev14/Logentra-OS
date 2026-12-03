@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file.
 - Internal: in-process event bus for webhooks and automatic work orders; no change to webhook payloads.
 - Internal extension points for modules, jobs and migrations. Default behaviour is unchanged. Product modules will follow.
 - Added calendar-based PM schedules with fixed and floating plans, a month calendar, and automatic work orders.
+- Added meter-based PM plans, reading-triggered work orders, and a calendar print view.
 
 ## 0.8.5 – Windows installer beta
 

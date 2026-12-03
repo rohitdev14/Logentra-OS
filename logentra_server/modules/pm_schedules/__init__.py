@@ -2,14 +2,14 @@
 
 from pathlib import Path
 
-from logentra_server.domain_events import WorkOrderClosed
+from logentra_server.domain_events import ReadingsRecorded, WorkOrderClosed
 from logentra_server.modules import ModuleManifest, NavSlot
 from logentra_server.route_policies import authenticated
 
 from .job import PMWorker
 from .models import PMBase
 from .router import build_router
-from .service import on_work_order_closed, seed_demo
+from .service import on_readings_recorded, on_work_order_closed, seed_demo
 
 ROOT = Path(__file__).resolve().parent
 PREFIX = "/api/pm_schedules"
@@ -17,6 +17,7 @@ READ, WRITE = "pm.read", "pm.write"
 
 
 def subscribe(bus):
+    bus.subscribe(ReadingsRecorded, on_readings_recorded, name="pm_schedules.readings_recorded")
     bus.subscribe(WorkOrderClosed, on_work_order_closed, name="pm_schedules.work_order_closed")
 
 

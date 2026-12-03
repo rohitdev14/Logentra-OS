@@ -49,9 +49,9 @@ configuration at exit.
 
 ## PM schedules
 
-`logentra_server/modules/pm_schedules/` uses the module hooks for calendar plans,
+`logentra_server/modules/pm_schedules/` uses the module hooks for calendar and meter plans,
 occurrence migrations, the Operations page, the generation job, the
-`WorkOrderClosed` subscriber, demo data and the user guide. Supervisors and
+`WorkOrderClosed` and `ReadingsRecorded` subscribers, demo data and the user guide. Supervisors and
 admins can manage plans. Technicians can read them.
 
 Plan routes are under `/api/pm_schedules/`. Use `GET /plans` with optional
@@ -77,6 +77,20 @@ is behind opens one job for the latest eligible slot and marks earlier unopened
 slots skipped. Floating plans wait for close.
 Linked templates are referenced by name in generated work orders.
 
-The next PM change will add meter-based recurrence through
-`ReadingsRecorded`, with an optional printable month view. The temporary-repair
+Meter plans choose a single equipment parameter. The trigger is set on
+creation. Create a new plan to change between calendar and meter scheduling.
+The synchronous readings subscriber ignores bad readings and opens at most
+one job per plan per ingest. Quiet ingests still create work orders and
+suppress their creation webhooks.
+
+Meter progress uses continuous values for configured rollovers. A drop from
+the top quarter of the modulus to the bottom quarter wraps the counter.
+Other drops reset the baseline and preserve the remaining units when possible.
+Closing the order sets the next threshold to the latest accepted reading plus
+the interval. Repeated numeric thresholds that already have a completed or
+skipped occurrence advance by whole intervals when reached. If two cycles
+would share the same calendar timestamp, the next distinct reading timestamp
+can open the new cycle.
+
+Use Print on the month calendar for a browser print view. The temporary-repair
 and due-date register follows.

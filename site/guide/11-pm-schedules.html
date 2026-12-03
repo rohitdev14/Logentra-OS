@@ -44,6 +44,16 @@
 <li>Select <code>Delete plan</code> when the plan is no longer needed. Close its current jobs before deleting it.</li>
 </ol>
 <p>Supervisors and admins can manage plans. Technicians can view the plan list and calendar.</p>
+<h2 id="create-a-meter-plan">Create a meter plan</h2>
+<ol>
+<li>Open <code>PM schedules</code>, select <code>New plan</code>, then choose <code>Meter</code> under <code>Trigger</code>.</li>
+<li>Choose P-101 under <strong>Equipment</strong> and enter a <strong>Title</strong>. Choose Run hours under <code>Meter parameter</code>.</li>
+<li>Enter 250 under <code>Meter interval</code> and enter the first threshold under <code>Next due reading</code>.</li>
+<li>Enter 40 under <code>Meter lead</code> to let the work order open up to 40 hours before the threshold. Use <code>Rollover value</code> only when the counter wraps at a known value.</li>
+<li>Select <code>Save plan</code>. The plan list shows the latest reading and the next due reading in hours.</li>
+</ol>
+<p>When a reading reaches the lead window, a work order appears on the board and its occurrence appears on the calendar. While that order is pending, new readings update the meter without opening another order. Move the job to <strong>closed</strong> on <strong>Work orders</strong> to set the next threshold from the latest reading.</p>
+<p>Select <code>Print</code> to print the displayed calendar month.</p>
 <p><a href="index.html">Back to the guide</a></p>
 </main>
 <nav class="guide-nav" aria-label="Guide pages">

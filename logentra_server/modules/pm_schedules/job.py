@@ -5,8 +5,6 @@ from threading import Event, Thread
 
 from .service import generate
 
-# Alembic configures the root logger during startup migrations.
-log = logging.getLogger()
 
 
 class PMWorker:
@@ -29,4 +27,4 @@ class PMWorker:
             try:
                 generate(self.session_factory)
             except Exception:
-                log.exception("PM schedule generation failed")
+                logging.getLogger(__name__).exception("PM schedule generation failed")

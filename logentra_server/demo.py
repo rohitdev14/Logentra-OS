@@ -92,6 +92,7 @@ def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str 
                     {"key": "discharge_p", "label": "Discharge pressure", "unit": "bar", "min": 2.5, "max": 4.0},
                     {"key": "vibration", "label": "Vibration", "unit": "mm/s", "min": "", "max": 4.5},
                     {"key": "bearing_t", "label": "Bearing temperature", "unit": "°C", "min": "", "max": 80},
+                    {"key": "run_hours", "label": "Run hours", "unit": "h"},
                 ],
                 "createdAt": start,
             },
@@ -239,7 +240,7 @@ def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str 
     db.flush()
 
     series = {
-        "eq_p101": {"flow": 52, "discharge_p": 3.2, "vibration": 2.1, "bearing_t": 62},
+        "eq_p101": {"flow": 52, "discharge_p": 3.2, "vibration": 2.1, "bearing_t": 62, "run_hours": 3800},
         "eq_m204": {"current": 14.2, "winding_t": 68, "vibration": 1.8},
         "eq_ahu12": {"supply_t": 18.5, "filter_dp": 140, "rh": 48},
     }
@@ -250,6 +251,8 @@ def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str 
             entry_id = f"log_{eid}_{day}"
             for ki, (key, base) in enumerate(params.items()):
                 v = base + (_seeded(day * 10 + ei * 3 + ki) - 0.5) * base * 0.06
+                if key == "run_hours":
+                    v = base + 6 * day
                 if eid == "eq_p101" and key == "vibration" and day in (8, 15):
                     v = 6.2
                 if eid == "eq_ahu12" and key == "filter_dp" and day == 18:
