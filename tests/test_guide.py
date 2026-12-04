@@ -17,6 +17,7 @@ WORKFLOWS = (
     "01-getting-started", "02-admin-setup", "03-readings-and-logs", "04-qr-tags-and-phone-entry",
     "05-shift-log-and-handover", "06-work-orders", "07-records-and-punch-list",
     "08-approvals-and-audit-trail", "09-documents-and-attachments", "10-exports-api-and-connectors",
+    "12-notifications",
 )
 QUICK_STARTS = tuple(f"quick-start-{role}" for role in ("operator", "shift-lead", "supervisor", "admin"))
 HEADINGS = ["Who this is for", "Before you start", "Steps", "What happens next", "Common mistakes"]

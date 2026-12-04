@@ -13,9 +13,18 @@ from .types import Message, NotificationChannel
 
 def plausible_email(value: str | None) -> str | None:
     address = (value or "").strip()
-    if len(address) <= 254 and re.fullmatch(r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+", address):
-        return address
-    return None
+    if len(address) > 254:
+        return None
+    local, separator, host = address.partition("@")
+    if not separator or len(local) > 64 or not re.fullmatch(r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+", local):
+        return None
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        return None
+    labels = host.split(".")
+    if len(labels) < 2 or not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,62}", label)
+                                  and not label.endswith("-") for label in labels):
+        return None
+    return address
 
 
 class EmailConfig(BaseModel):
