@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 import sys
 import threading
 import time
@@ -610,6 +611,7 @@ def test_qr_print_and_phone_quick_entry(live_url):
         desktop.evaluate("Logbook.goto('logbook', {logEq:'eq_p101'})")
         thumbnail = desktop.get_by_role("button", name="Open photo inspection.jpg").locator("img")
         expect(thumbnail).to_be_visible()
+        expect(thumbnail).to_have_attribute("src", re.compile("^blob:"))
         thumbnail.evaluate("(image) => image.decode()")
         desktop.screenshot(path=str(shots / "desktop-reading-photos.png"), full_page=True)
         phone.screenshot(path=str(shots / "qr-phone-saved.png"), full_page=True)
@@ -634,7 +636,9 @@ def test_qr_print_and_phone_quick_entry(live_url):
         expect(note_row).to_contain_text("Note")
         expect(note_row).to_contain_text("Plant operator")
         expect(note_row).to_contain_text("P-101")
-        note_row.get_by_role("img", name="guard.jpg").evaluate("(image) => image.decode()")
+        note_photo = note_row.get_by_role("img", name="guard.jpg")
+        expect(note_photo).to_have_attribute("src", re.compile("^blob:"))
+        note_photo.evaluate("(image) => image.decode()")
         desktop.emulate_media(media="print")
         expect(note_row).to_be_visible()
         desktop.emulate_media(media="screen")
