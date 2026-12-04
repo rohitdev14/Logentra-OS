@@ -51,14 +51,11 @@ Use **Search** and **Category** to narrow the table. **Import table** opens bulk
 
 ### Add users and roles
 
-1. Open **Users & roles** to see **Users and roles**.
-2. Select **Add user**.
-3. Enter **Username** and **Display name**.
-4. Set a **Password** of at least eight characters.
-5. Choose a **Role**.
-6. Select **Create user**.
-
-![The Users and roles page and its add-user form.](images/02-users.png)
+1. Open **Users & roles** and select **Add user**.
+2. Enter **Username**, **Display name**, and an optional **Email**.
+3. Enter a **Password** of at least eight characters and choose a **Role**.
+4. Choose a **Site** and optionally an **Area**. Leave **Site** at **All sites** for an account that needs access across the installation.
+5. Select **Create user**.
 
 | Role | What you use it for |
 | --- | --- |
@@ -68,9 +65,21 @@ Use **Search** and **Category** to narrow the table. **Import table** opens bulk
 | **viewer** | Read site data without making changes. |
 | **ingest** | Send readings from an edge connector. |
 
-For a custom role, use **Custom role**, fill **Name**, tick the permissions and select **Create role**. See the [permission table](../v0.7/permissions.md).
+Use **Add role** to name a custom role, select its permissions, and save it. **Edit role** lets you update or delete a custom role. Use **View role** to inspect a built-in role. See the [permission table](../v0.7/permissions.md).
 
-Use **API key**, **Read-only key** or **Phone sessions** for the selected user. **Delete** removes a user. Crew lead or **Lead override** is a roster assignment. A person assigned to lead needs `handover.act`, which the technician role includes.
+### Edit access and reset a password
+
+1. Filter **Users & roles** by name, role, site, area, or status to find the account.
+2. Select **Edit user** to change its role, scope, display name, or email.
+3. Clear **Active** and select **Save user** to deactivate the account. Set **Active** again to restore access. Keep an active user with **Users & roles** access.
+4. Select **Reset password** if the user is locked out. Leave **Temporary password** blank to generate a password or enter one of at least eight characters.
+5. Copy the temporary password before closing the dialog and share it privately. The reset signs the user out of existing sessions. At the next sign-in, the user must choose a new password and then sign in again.
+
+Use **API keys** or **Phone sessions** on the account row to manage those credentials. Crew lead and **Lead override** are roster assignments. A person assigned to lead needs `handover.act`, which the technician role includes.
+
+### Change your own password
+
+Open **Profile**, enter your current password and your new password twice, then select **Change password**. This signs you out of all sessions. Sign in again with the new password.
 
 ### Add templates and starter packs
 
@@ -99,6 +108,5 @@ You can add [reading parameters](03-readings-and-logs.md), [print tags](04-qr-ta
 
 - **Settings** has no area editor. Use **Shifts & rosters**, **Roster**, then **Add area**. This action needs `users.manage`.
 - Equipment site and area assignment use the equipment API or sync with `site_id` and `area_id`.
-- User role and scope edits, deactivation, password reset, your own password change and key listing or revocation have no screen. The API provides user updates, password change and key management.
 
 Next: [Readings and logs](03-readings-and-logs.md) · [Back to the guide](README.md)

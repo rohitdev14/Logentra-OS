@@ -1,12 +1,14 @@
 """Login, users, roles, sites, and API keys."""
 from __future__ import annotations
 
+from secrets import token_urlsafe
 from typing import Any
 from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel, Field
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import update
 from sqlalchemy.orm import Session, selectinload
 
 from logentra_server import authz
@@ -15,6 +17,7 @@ from logentra_server.auth import (
     known_permissions,
     permission_names,
     PBKDF2_ITERATIONS,
+    PASSWORD_CHANGE_REQUIRED,
     Principal,
     create_session,
     hash_password,
@@ -36,6 +39,39 @@ def _require_new(db: Session, model, ident: Any, label: str) -> None:
 
 
 
+def lock_manager_changes(db: Session) -> None:
+    # Serialize removals through the built-in admin role on both databases.
+    db.execute(update(Role).where(Role.name == "admin").values(description=Role.description))
+
+
+def is_manager(user, role=None) -> bool:
+    return bool(user.is_active and principal_from_user(user, role).can("users.manage"))
+
+
+def require_other_manager(db: Session, *, excluded_user=None, excluded_role=None) -> None:
+    others = db.query(User).filter(User.is_active == 1).options(selectinload(User.role))
+    if excluded_user is not None:
+        others = others.filter(User.id != excluded_user)
+    if excluded_role is not None:
+        others = others.filter(User.role_id != excluded_role)
+    if not any(is_manager(user) for user in others):
+        raise HTTPException(409, "Keep at least one active user with Users & roles access")
+
+
+def set_temporary_password(db: Session, user: User, password: str) -> list[str]:
+    user.password_hash = hash_password(password)
+    changed = ["password"]
+    if not user.must_change_password:
+        user.must_change_password = 1
+        changed.append("must_change_password")
+    db.query(SessionToken).filter_by(user_id=user.id).delete()
+    return changed
+
+
+class PasswordResetIn(BaseModel):
+    password: str | None = Field(default=None, min_length=8, max_length=1024)
+
+
 class LoginIn(BaseModel):
     username: str = Field(max_length=256)
     password: str = Field(max_length=1024)
@@ -52,6 +88,7 @@ def _user_dict(u: User, *, include_role: bool = True) -> dict[str, Any]:
         "site_id": u.site_id,
         "area_id": u.area_id,
         "is_active": bool(u.is_active),
+        "must_change_password": bool(u.must_change_password),
         "created_at": u.created_at,
         "updated_at": u.updated_at,
         "last_login_at": u.last_login_at,
@@ -101,7 +138,7 @@ def _site_dict(s: Site) -> dict[str, Any]:
 _DUMMY_LOGIN_HASH = hash_password("invalid-login-placeholder")
 
 
-def verify_login(db, username, password):
+def verify_login(db, username, password, *, allow_password_change=False):
     username = username.strip()
     if not username or not password:
         raise HTTPException(400, "username and password are required")
@@ -114,6 +151,8 @@ def verify_login(db, username, password):
     valid = verify_password(password, user.password_hash if user else _DUMMY_LOGIN_HASH)
     if not user or not user.is_active or not valid:
         raise HTTPException(401, "Invalid username or password")
+    if user.must_change_password and not allow_password_change:
+        raise HTTPException(403, PASSWORD_CHANGE_REQUIRED)
     if int(user.password_hash.split("$")[1]) < PBKDF2_ITERATIONS:
         user.password_hash = hash_password(password)
     db.query(SessionToken).filter(
@@ -131,7 +170,7 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
     # ---------- auth (login is public; /me requires a principal) ----------
     @router.post("/api/auth/login", tags=["auth"], summary="Exchange username and password for a session token")
     def login(body: LoginIn, db: Session = Depends(get_db)):
-        user = verify_login(db, body.username, body.password)
+        user = verify_login(db, body.username, body.password, allow_password_change=True)
         raw, expires = create_session(db, user.id, days=getattr(settings, "session_days", 7) or 7)
         user.last_login_at = utcnow_iso()
         service.audit(db, "login", actor=user.username, user_id=user.id, entity_type="user", entity_id=user.id)
@@ -166,15 +205,23 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
             raise HTTPException(400, "Password change requires a user session")
         current_pw = body.get("current_password") or body.get("currentPassword") or ""
         new_pw = body.get("new_password") or body.get("newPassword") or ""
-        if not new_pw or len(new_pw) < 8:
-            raise HTTPException(400, "New password must be at least 8 characters")
+        if not isinstance(new_pw, str) or not 8 <= len(new_pw) <= 1024:
+            raise HTTPException(400, "New password must be 8 to 1024 characters")
+        if not isinstance(current_pw, str) or len(current_pw) > 1024:
+            raise HTTPException(400, "Invalid current password")
         user = db.get(User, principal.user_id)
         if not user or not verify_password(current_pw, user.password_hash):
             raise HTTPException(401, "Current password is incorrect")
+        changed = ["password"]
+        if user.must_change_password:
+            if current_pw == new_pw:
+                raise HTTPException(400, "Choose a password different from the temporary password")
+            user.must_change_password = 0
+            changed.append("must_change_password")
         user.password_hash = hash_password(new_pw)
         db.query(SessionToken).filter_by(user_id=user.id).delete()
         user.updated_at = utcnow_iso()
-        service.audit(db, "update", actor=principal.actor, user_id=principal.user_id, entity_type="user", entity_id=user.id, detail={"field": "password"})
+        service.audit(db, "update", actor=principal.actor, user_id=principal.user_id, entity_type="user", entity_id=user.id, detail={"fields": changed})
         db.commit()
         return {"ok": True}
 
@@ -215,6 +262,7 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
     @router.patch("/api/roles/{rid}", tags=["users"])
     def patch_role(rid: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
         principal.require("users.manage")
+        lock_manager_changes(db)
         row = authz.require_object(db, principal, "role", rid, "manage")
         if row.built_in and "permissions" in body:
             raise HTTPException(400, "Built-in role permissions cannot be changed; clone a custom role instead")
@@ -224,7 +272,11 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
             row.description = body.get("description") or ""
         if "permissions" in body and not row.built_in:
             known = known_permissions()
-            row.permissions = dumps([p for p in (body.get("permissions") or []) if p in known])
+            permissions = [p for p in (body.get("permissions") or []) if p in known]
+            if "users.manage" in (loads(row.permissions, []) or []) and "users.manage" not in permissions:
+                if db.query(User.id).filter_by(role_id=rid, is_active=1).first() is not None:
+                    require_other_manager(db, excluded_role=rid)
+            row.permissions = dumps(permissions)
         row.updated_at = utcnow_iso()
         service.audit(db, "update", actor=principal.actor, user_id=principal.user_id, entity_type="role", entity_id=row.id)
         db.commit()
@@ -257,6 +309,10 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         q: str | None = None,
         page: int | None = Query(default=None),
         page_size: int | None = Query(default=None),
+        site_id: str | None = None,
+        area_id: str | None = None,
+        role_id: str | None = None,
+        active: bool | None = None,
     ):
         principal.require("users.manage")
         query = db.query(User).options(selectinload(User.role)).order_by(User.username)
@@ -264,6 +320,9 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
             like = f"%{q.strip()}%"
             from sqlalchemy import or_
             query = query.filter(or_(User.username.ilike(like), User.display_name.ilike(like), User.email.ilike(like)))
+        for key, value in (("site_id", site_id), ("area_id", area_id), ("role_id", role_id), ("is_active", int(active) if active is not None else None)):
+            if value is not None:
+                query = query.filter(getattr(User, key) == value)
         if page is None:
             return [_user_dict(u) for u in query.all()]
         page, page_size = clamp_page(page, page_size)
@@ -322,40 +381,64 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
     @router.patch("/api/users/{uid_}", tags=["users"])
     def patch_user(uid_: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
         principal.require("users.manage")
+        lock_manager_changes(db)
         user = authz.require_object(db, principal, "user", uid_, "manage")
+        fields = ("display_name", "email", "site_id", "area_id", "is_active", "role_id")
+        before = {key: getattr(user, key) for key in fields}
+        was_manager = is_manager(user)
+        role = user.role
         if "display_name" in body or "displayName" in body:
             user.display_name = body.get("display_name") or body.get("displayName") or user.display_name
         if "email" in body:
             user.email = body.get("email") or ""
-        if "site_id" in body:
-            user.site_id = body.get("site_id") or None
-        if "area_id" in body:
-            user.area_id = body.get("area_id") or None
+        for key in ("site_id", "area_id"):
+            if key in body:
+                setattr(user, key, body[key] or None)
         if "is_active" in body:
-            user.is_active = 1 if body.get("is_active") else 0
+            user.is_active = 0 if body["is_active"] in (False, 0, "0", None, "") else 1
         if body.get("role_id") or body.get("role"):
-            role = db.get(Role, body["role_id"]) if body.get("role_id") else db.query(Role).filter(Role.name == body["role"]).one_or_none()
-            if not role:
+            role = db.get(Role, body["role_id"]) if body.get("role_id") else db.query(Role).filter_by(name=body["role"]).one_or_none()
+            if role is None:
                 raise HTTPException(400, "Role not found")
             user.role_id = role.id
-        if body.get("password"):
-            if len(body["password"]) < 8:
-                raise HTTPException(400, "Password must be at least 8 characters")
-            user.password_hash = hash_password(body["password"])
-            db.query(SessionToken).filter_by(user_id=user.id).delete()
+        if was_manager and not is_manager(user, role):
+            require_other_manager(db, excluded_user=user.id)
         service.validate_location(db, user.site_id, user.area_id)
-        user.updated_at = utcnow_iso()
-        service.audit(db, "update", actor=principal.actor, user_id=principal.user_id, entity_type="user", entity_id=user.id)
+        changed = [key for key in fields if before[key] != getattr(user, key)]
+        if body.get("password"):
+            password = body["password"]
+            if not isinstance(password, str) or not 8 <= len(password) <= 1024:
+                raise HTTPException(400, "Password must be 8 to 1024 characters")
+            changed.extend(set_temporary_password(db, user, password))
+        if changed:
+            user.updated_at = utcnow_iso()
+            service.audit(db, "update", actor=principal.actor, user_id=principal.user_id,
+                          entity_type="user", entity_id=user.id, detail={"fields": changed})
         db.commit()
-        user = db.query(User).options(selectinload(User.role)).filter(User.id == user.id).one()
         return _user_dict(user)
+
+    @router.post("/api/users/{uid_}/reset-password", tags=["users"])
+    def reset_password(uid_: str, response: Response, body: PasswordResetIn | None = None,
+                       db: Session = Depends(get_db), principal: Principal = Depends(current)):
+        user = authz.require_object(db, principal, "user", uid_, "manage")
+        password = body.password if body and body.password else token_urlsafe(18)
+        changed = set_temporary_password(db, user, password)
+        user.updated_at = utcnow_iso()
+        service.audit(db, "update", actor=principal.actor, user_id=principal.user_id,
+                      entity_type="user", entity_id=uid_, detail={"fields": changed})
+        db.commit()
+        response.headers["Cache-Control"] = "no-store"
+        return {"temporary_password": password, "must_change_password": True}
 
     @router.delete("/api/users/{uid_}", tags=["users"])
     def delete_user(uid_: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
         principal.require("users.manage")
+        lock_manager_changes(db)
         user = authz.require_object(db, principal, "user", uid_, "manage")
         if principal.user_id == uid_:
             raise HTTPException(400, "You cannot delete your own account")
+        if is_manager(user):
+            require_other_manager(db, excluded_user=user.id)
         db.delete(user)
         service.audit(db, "delete", actor=principal.actor, user_id=principal.user_id, entity_type="user", entity_id=uid_)
         db.commit()
@@ -401,7 +484,7 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
 
     @router.get("/api/users/{uid_}/api-keys", tags=["users"])
     def list_api_keys(uid_: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
-        principal.require("users.manage")
+        authz.require_object(db, principal, "user", uid_, "self_or_manage")
         rows = (db.query(ApiKey, Role.name).outerjoin(Role, ApiKey.role_id == Role.id)
                 .filter(ApiKey.user_id == uid_).order_by(ApiKey.created_at.desc()).all())
         return [
@@ -414,7 +497,7 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
 
     @router.delete("/api/users/{uid_}/api-keys/{kid}", tags=["users"])
     def revoke_api_key(uid_: str, kid: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
-        principal.require("users.manage")
+        authz.require_object(db, principal, "user", uid_, "self_or_manage")
         row = db.get(ApiKey, kid)
         if not row or row.user_id != uid_:
             raise HTTPException(404, "API key not found")

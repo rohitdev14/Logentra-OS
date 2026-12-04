@@ -15,7 +15,7 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | DELETE | `/api/approval-routes/{rid}` | authenticated | `routes.manage`, unscoped |
 | GET | `/api/approval-routes/{rid}` | authenticated | `documents.read`, unscoped |
 | PATCH | `/api/approval-routes/{rid}` | authenticated | `routes.manage`, unscoped |
-| GET | `/api/audit` | authenticated | `audit.read`, unscoped |
+| GET | `/api/audit` | authenticated | `audit.read`, scoped |
 | POST | `/api/auth/change-password` | authenticated | scoped, browser session and current password |
 | POST | `/api/auth/login` | public |  |
 | POST | `/api/auth/logout` | authenticated | scoped |
@@ -155,9 +155,10 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | DELETE | `/api/users/{uid_}` | object | `user.manage`, `users.manage`, unscoped |
 | GET | `/api/users/{uid_}` | object | `user.self_or_manage`, scoped, own user or unscoped users.manage |
 | PATCH | `/api/users/{uid_}` | object | `user.manage`, `users.manage`, unscoped |
-| GET | `/api/users/{uid_}/api-keys` | object | `user.manage`, `users.manage`, unscoped |
+| GET | `/api/users/{uid_}/api-keys` | object | `user.self_or_manage`, scoped, own user or unscoped users.manage |
 | POST | `/api/users/{uid_}/api-keys` | object | `user.manage`, `users.manage`, unscoped |
-| DELETE | `/api/users/{uid_}/api-keys/{kid}` | object | `user.manage`, `users.manage`, unscoped |
+| DELETE | `/api/users/{uid_}/api-keys/{kid}` | object | `user.self_or_manage`, scoped, own user or unscoped users.manage |
+| POST | `/api/users/{uid_}/reset-password` | object | `user.manage`, `users.manage`, unscoped |
 | GET | `/api/users/{user_id}/sessions` | object | `user.manage`, `users.manage`, unscoped |
 | DELETE | `/api/users/{user_id}/sessions/{sid}` | object | `user.manage`, `users.manage`, unscoped |
 | GET | `/api/webhooks` | authenticated | `webhooks.manage`, unscoped |

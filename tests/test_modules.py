@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SEARCH_PATH = Path(__file__).with_name("modules")
 PERMISSION = "seam_sample.read"
 ENTRY_PATH = "/api/seam_sample/entries"
-CORE_HEAD = "0012_reading_contract"
+CORE_HEAD = "0013_must_change_password"
 SAMPLE_HEAD = "seam_sample_0001"
 
 
@@ -197,14 +197,14 @@ def test_module_migrations(database_url, enabled, monkeypatch, capsys):
         cfg = alembic_config(settings=enabled)
         assert set(ScriptDirectory.from_config(cfg).get_heads()) == {CORE_HEAD, SAMPLE_HEAD}
         assert cfg.attributes["module_metadata"] == (modules.current()[0].metadata,)
-        with pytest.raises(MigrationRequired, match=f"expected {SAMPLE_HEAD}"):
+        with pytest.raises(MigrationRequired, match=f"expected {CORE_HEAD}, {SAMPLE_HEAD}"):
             require_current_revision(engine)
         monkeypatch.setattr(run, "load_settings", lambda: enabled)
         assert run._migrate(["--check"]) == 1
         assert run._migrate([]) == 0
         assert run._migrate(["--check"]) == 0
-        assert f"Head revision: {SAMPLE_HEAD}" in capsys.readouterr().out
-        assert migration_revisions(engine) == ({SAMPLE_HEAD}, {SAMPLE_HEAD})
+        assert f"Head revision: {CORE_HEAD}, {SAMPLE_HEAD}" in capsys.readouterr().out
+        assert migration_revisions(engine) == ({CORE_HEAD, SAMPLE_HEAD}, {CORE_HEAD, SAMPLE_HEAD})
         require_current_revision(engine)
         assert inspect(engine).has_table("seam_sample_entries")
     finally:

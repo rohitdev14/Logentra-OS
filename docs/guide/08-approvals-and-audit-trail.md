@@ -56,6 +56,14 @@ There are two approval flows. Use **Approval** on a record for checklist results
 3. On a document, read **Comment thread**.
 4. In **Shift log**, turn on **Show revisions** to check changes and void reasons, or open **Shift log history** to find past entries.
 
+### Review the global audit log
+
+1. Open **Audit log** in the **Admin** navigation with an account that has `audit.read`, such as an admin or supervisor. This permission grants access to the installation-wide audit log, including for accounts with a site or area assignment.
+2. Enter any combination of **Actor**, **Action**, **Entity type**, **Entity ID**, **From date (UTC)** and **To date (UTC)**. Select **Apply filters**.
+3. Review the matching rows and use **Previous** or **Next** to move through the results.
+
+The API endpoint `GET /api/audit` supports exact matches on `actor`, `action`, `entity_type` and `entity_id`. The `since` and `until` filters accept inclusive UTC dates in `YYYY-MM-DD` format. Use `page` and `page_size` for paged results or omit `page` to get the existing list response with `limit`.
+
 ## What happens next
 
 The next route step appears for its assigned approver. An approved document locks. A rejected document cannot be resubmitted. [Record approval](07-records-and-punch-list.md#submit-and-review-a-record) happens on the record page and needs `records.approve`.
@@ -68,7 +76,6 @@ The next route step appears for its assigned approver. An approved document lock
 
 ## Not in the app yet
 
-- The global audit log is available at `GET /api/audit` with `audit.read`. It has no screen.
 - Site filters for approval routes use the API. The route editor has a document type filter.
 - **Work order id** accepts free text. Check the ID in **Work orders** before submitting.
 - Approval uses in-app queues. There is no email or chat notification.

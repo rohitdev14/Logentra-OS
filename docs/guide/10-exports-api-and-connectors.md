@@ -31,9 +31,16 @@ Choose whether you need a table, a printout or a backup. For a server recovery c
 
 ### Use the API
 
-1. Select **API docs** in the top bar. This opens `/docs` on your server.
-2. Open **Users & roles** in users mode.
-3. Choose **API key** or **Read-only key** on the account row. Copy the key when it appears. The app shows the key once.
+Select **API docs** in the top bar to open `/docs` on your server.
+
+### Manage API keys
+
+1. In users mode, open **Users & roles**, then select **API keys** on the account row.
+2. Enter a **Key name**, choose the account’s role or a narrower **Key role**, and select **Create key**.
+3. Copy the key before closing the dialog. The secret is shown once.
+4. To stop a key from working, find it in the list and select **Revoke key**.
+
+In **Profile**, signed-in users can list and revoke their own keys. Creating keys requires **Users & roles** access.
 
 ### Connect another tool
 
@@ -55,8 +62,7 @@ A table export is ready to open in a spreadsheet. A JSON export is useful for mo
 
 ## Not in the app yet
 
-- Webhook management, delivery replay, integration health and global audit use the API or configuration.
+- Webhook management, delivery replay, integration health use the API or configuration.
 - File and reading ingestion endpoints, `/api/ingest/file` and `/api/ingest/readings`, have no workflow screen. The **Import** page handles browser table imports separately.
-- API key listing and revocation use the API.
 
 Next: [Glossary](glossary.md) · [Back to the guide](README.md)

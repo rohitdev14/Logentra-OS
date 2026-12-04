@@ -26,7 +26,9 @@
     const authMode = (state && state.auth_mode) || (me && me.mode) || "open";
     document.querySelectorAll("[data-need-perm]").forEach((el) => {
       const need = el.getAttribute("data-need-perm");
-      const ok = !need || need.split(/\s+/).every((p) => can(p));
+      const globalOnly = el.dataset.view === "users";
+      const inScope = !globalOnly || !(me?.site_id || me?.area_id);
+      const ok = inScope && (!need || need.split(/\s+/).every((p) => can(p)));
       el.hidden = !ok;
       if (el.tagName === "BUTTON" || el.tagName === "A") {
         el.style.display = ok ? "" : "none";
@@ -85,6 +87,10 @@
     const gate = document.getElementById("login-gate");
     if (!gate) return;
     gate.hidden = false;
+    document.getElementById("login-form").hidden = false;
+    const required = document.getElementById("required-password");
+    required.hidden = true;
+    required.replaceChildren();
     document.body.classList.add("login-open");
     const err = document.getElementById("login-error");
     if (err) {
@@ -106,7 +112,10 @@
     if (!health || health.auth_mode !== "users") return true;
     if (api.getToken()) {
       try {
-        await api.me();
+        if ((await api.me()).must_change_password) {
+          global.LogentraAdmin.requirePasswordChange();
+          return false;
+        }
         hideLogin();
         return true;
       } catch (e) {
@@ -151,11 +160,15 @@
       const err = document.getElementById("login-error");
       try {
         const result = await global.LogbookAPI.login(user, pass);
+        document.getElementById("login-pass").value = "";
+        if (result.user.must_change_password) {
+          global.LogentraAdmin.requirePasswordChange();
+          return;
+        }
         if (global.Logbook) {
           await global.Logbook.resumeAfterLogin(result.user);
           global.Logbook.render();
         }
-        document.getElementById("login-pass").value = "";
         hideLogin();
       } catch (e) {
         if (e && e.status === 429) {
@@ -315,16 +328,8 @@
             </div>
           </section>`).join("")}
       </div>
-      ${data.pages > 1 ? '<div class="pager">' + pager("wo-page", data) + "</div>" : ""}
+      ${data.pages > 1 ? '<div class="pager">' + global.LogentraAdmin.pager("wo-page", data) + "</div>" : ""}
     `;
-  }
-
-  function pager(act, data) {
-    const page = data.page || 1, pages = data.pages || 1;
-    if (pages <= 1) return "";
-    return '<button class="btn btn-sm" data-act="' + act + '" data-page="' + (page - 1) + '" ' + (page <= 1 ? "disabled" : "") + ">Previous</button> " +
-      "<span class='tiny'>Page " + page + " of " + pages + "</span> " +
-      '<button class="btn btn-sm" data-act="' + act + '" data-page="' + (page + 1) + '" ' + (page >= pages ? "disabled" : "") + ">Next</button>";
   }
 
   function viewWorkOrderDetail() {
@@ -457,72 +462,14 @@
   }
 
   /* ---------- users / roles ---------- */
-  function viewUsers() {
-    const users = cache.users || [];
-    const roles = cache.roles || [];
-    const perms = (cache.permissions || []).slice();
-    return `
-      <div class="row spread">
-        <div>
-          <h2>Users and roles</h2>
-          <p class="page-lead">Built-in roles: admin, supervisor, technician, viewer. You can also create a custom role from the permission list and optionally scope a user to a site or area.</p>
-        </div>
-      </div>
-      <div class="card">
-        <h3>Users</h3>
-        <div class="table-wrap">
-          <table class="sheet">
-            <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Site</th><th>Active</th><th></th></tr></thead>
-            <tbody>
-              ${users.map((u) =>
-                "<tr><td>" + esc(u.username) + "</td><td>" + esc(u.display_name) + "</td><td>" + esc(u.role || "") +
-                "</td><td>" + esc(u.site_id || "—") + "</td><td>" + (u.is_active ? "yes" : "no") +
-                "</td><td class='no-print'><button class='btn btn-sm' data-act='usr-key' data-id='" + esc(u.id) + "'>API key</button> " +
-                "<button class='btn btn-sm' data-act='usr-key-ro' data-id='" + esc(u.id) + "'>Read-only key</button> " +
-                "<button class='btn btn-sm' data-qr-user='" + esc(u.id) + "'>Phone sessions</button> " +
-                "<button class='btn btn-sm btn-danger' data-act='usr-del' data-id='" + esc(u.id) + "'>Delete</button></td></tr>"
-              ).join("") || '<tr><td colspan="6"><p class="empty">No users in the directory. In single-user mode the app works without accounts.</p></td></tr>'}
-            </tbody>
-          </table>
-        </div>
-        <h3 style="margin-top:1rem">Add user</h3>
-        <div class="form-grid">
-          <label class="fld"><span>Username</span><input type="text" id="usr-name"></label>
-          <label class="fld"><span>Display name</span><input type="text" id="usr-disp"></label>
-          <label class="fld"><span>Password</span><input type="password" id="usr-pass" minlength="8"></label>
-          <label class="fld"><span>Role</span>
-            <select id="usr-role">${roles.map((r) => "<option value=\"" + esc(r.name) + "\">" + esc(r.name) + "</option>").join("")}</select>
-          </label>
-        </div>
-        <button class="btn btn-primary" data-act="usr-create">Create user</button>
-      </div>
-      <div class="card">
-        <h3>Roles</h3>
-        ${roles.map((r) =>
-          "<div class='role-block'><strong>" + esc(r.name) + "</strong> " +
-          (r.built_in ? "<span class='kind-pill'>built-in</span>" : "<span class='kind-pill'>custom</span>") +
-          "<p class='tiny'>" + esc(r.description || "") + "</p>" +
-          "<p class='tiny'>" + esc((r.permissions || []).join(", ")) + "</p></div>"
-        ).join("")}
-        <h3 style="margin-top:1rem">Custom role</h3>
-        <label class="fld"><span>Name</span><input type="text" id="role-name" placeholder="planner"></label>
-        <div class="perm-grid">
-          ${perms.map((p) => "<label class='check'><input type='checkbox' data-perm='" + esc(p) + "'> " + esc(p) + "</label>").join("")}
-        </div>
-        <button class="btn" data-act="role-create">Create role</button>
-      </div>
-    `;
-  }
-
   async function refreshUsers() {
     const api = global.LogbookAPI;
-    const jobs = [];
-    jobs.push(api.listUsers().then((r) => { cache.users = Array.isArray(r) ? r : (r.items || []); }).catch(() => { cache.users = []; }));
-    if (can("users.manage")) {
-      jobs.push(api.listRoles().then((r) => { cache.roles = r; }).catch(() => { cache.roles = []; }));
-      jobs.push(api.listPermissions().then((r) => { cache.permissions = r.permissions || []; }).catch(() => {}));
+    try {
+      const result = await api.listUsers();
+      cache.users = Array.isArray(result) ? result : result.items || [];
+    } catch (error) {
+      cache.users = [];
     }
-    await Promise.all(jobs);
   }
 
   /* ---------- actions ---------- */
@@ -533,7 +480,7 @@
 
   const V4_ACTS = new Set([
     "wo-new","wo-open","wo-page","wo-create","wo-save","wo-comment","wo-labour","wo-attach","wo-rules",
-    "wor-create","wor-toggle","wor-del","usr-create","usr-del","usr-key","usr-key-ro","role-create",
+    "wor-create","wor-toggle","wor-del",
   ]);
 
   function handleAction(act, el, ev) {
@@ -647,37 +594,6 @@
         L.render();
         return true;
       }
-      if (act === "usr-create") {
-        await api.createUser({
-          username: document.getElementById("usr-name").value,
-          display_name: document.getElementById("usr-disp").value,
-          password: document.getElementById("usr-pass").value,
-          role: document.getElementById("usr-role").value,
-        });
-        await refreshUsers();
-        L.render();
-        return true;
-      }
-      if (act === "usr-del") {
-        if (!confirm("Delete this user?")) return true;
-        await api.deleteUser(el.dataset.id);
-        await refreshUsers();
-        L.render();
-        return true;
-      }
-      if (act === "usr-key" || act === "usr-key-ro") {
-        const options = act === "usr-key-ro" ? { name: "MCP read-only key", role: "viewer" } : { name: "UI key" };
-        const created = await api.createApiKey(el.dataset.id, options);
-        alert("API key (shown only once):\n\n" + created.key);
-        return true;
-      }
-      if (act === "role-create") {
-        const permissions = Array.from(document.querySelectorAll("[data-perm]:checked")).map((i) => i.getAttribute("data-perm"));
-        await api.createRole({ name: document.getElementById("role-name").value, permissions });
-        await refreshUsers();
-        L.render();
-        return true;
-      }
     } catch (e) {
       alert(e.message || String(e));
       return true;
@@ -710,16 +626,14 @@
     woDetail: viewWorkOrderDetail,
     woNew: viewWorkOrderNew,
     woRules: viewRules,
-    users: viewUsers,
+    users: global.LogentraAdmin.viewUsers,
+    audit: global.LogentraAdmin.viewAudit,
   };
 
   async function beforeView(name, ui) {
     if (name === "workorders") {
       if (cache.users.length === 0) refreshUsers();
       await loadWorkOrderList(ui);
-    }
-    if (name === "users") {
-      await refreshUsers();
     }
   }
 

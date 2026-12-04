@@ -127,6 +127,8 @@
       return r;
     }),
     logout: () => req("POST", "/auth/logout").catch(() => null).finally(() => setToken("")),
+    changePassword: (body) => req("POST", "/auth/change-password", body, { skipAuthHandler: true }),
+    listAudit: (params) => req("GET", "/audit" + qs(params)),
     me: () => req("GET", "/auth/me"),
     listEquipment: (params) => req("GET", "/equipment" + qs(params)),
     listWorkOrders: (params) => req("GET", "/work-orders" + qs(params)),
@@ -145,6 +147,7 @@
     listUsers: (params) => req("GET", "/users" + qs(params)),
     createUser: (body) => req("POST", "/users", body),
     patchUser: (id, body) => req("PATCH", "/users/" + encodeURIComponent(id), body),
+    resetPassword: (id, body) => req("POST", "/users/" + encodeURIComponent(id) + "/reset-password", body),
     deleteUser: (id) => req("DELETE", "/users/" + encodeURIComponent(id)),
     listRoles: () => req("GET", "/roles"),
     createRole: (body) => req("POST", "/roles", body),

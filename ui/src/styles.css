@@ -1149,3 +1149,18 @@ body.login-open .app { display: none; }
 .shift-audit li {display:grid;grid-template-columns:3rem 1fr;gap:.5rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
 @media(max-width:880px){.shift-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.timeline-row{grid-template-columns:2.5rem 12px minmax(0,1fr);gap:.35rem}.timeline-row::before{left:calc(2.5rem + .35rem + 5px)}}
+
+.admin-form { margin-block: .75rem; }
+.admin-dialog {
+  width: min(52rem, calc(100% - 2rem));
+  background: var(--bg);
+  color: var(--ink);
+  max-height: calc(100% - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.admin-dialog [method="dialog"] { margin-top: .75rem; }
+.admin-permissions { grid-column: 1 / -1; }
+.admin-permissions label { display: inline-block; margin: .25rem .75rem .25rem 0; }
+#admin-users td:last-child .btn { margin: .125rem; }

@@ -373,8 +373,16 @@
 
   window.LogentraQR = {
     readingPhotos, readingValue, pagedReadingHistory,
+    openUserSessions(userId) {
+      const dialog = document.createElement("dialog");
+      dialog.innerHTML = '<h3>Phone sessions</h3><div></div><form method="dialog"><button class="btn">Close</button></form>';
+      document.body.append(dialog);
+      dialog.addEventListener("close", () => dialog.remove(), {once:true});
+      dialog.showModal();
+      sessions(dialog.querySelector("div"), userId);
+    },
     views:{qrTags:viewTags, settings:viewSettings, profile:() =>
-      '<h2>Profile</h2><section class="card"><h3>Phone sessions</h3><div id="qr-own-sessions"></div></section>'},
+      '<h2>Profile</h2><section class="card"><h3>Phone sessions</h3><div id="qr-own-sessions"></div></section>' + window.LogentraAdmin.profile()},
     bind(view) {
       previewObserver?.disconnect();
       document.getElementById("qr-profile").hidden = window.Logbook.getState().me?.mode !== "user";
@@ -391,16 +399,7 @@
       }
       if (view === "profile") sessions(document.getElementById("qr-own-sessions"));
       if (view === "backup" && window.LogbookV4.can("settings.manage")) storage(document.getElementById("qr-storage"));
-      if (view === "users") document.querySelectorAll("[data-qr-user]").forEach(button => {
-        button.onclick = () => {
-          const dialog = document.createElement("dialog");
-          dialog.innerHTML = '<h3>Phone sessions</h3><div></div><form method="dialog"><button class="btn">Close</button></form>';
-          document.body.append(dialog);
-          dialog.addEventListener("close", () => dialog.remove(), {once:true});
-          dialog.showModal();
-          sessions(dialog.querySelector("div"), button.dataset.qrUser);
-        };
-      });
+
     }
   };
 })();

@@ -10,7 +10,7 @@ from logentra_server.models import (
 from logentra_server.route_policies import policy_for
 from logentra_server.shift_models import Handover, Shift, ShiftLogEntry
 
-GLOBAL_PERMISSIONS = frozenset({"users.manage", "settings.manage", "audit.read", "webhooks.manage", "templates.write"})
+GLOBAL_PERMISSIONS = frozenset({"users.manage", "settings.manage", "webhooks.manage", "templates.write"})
 
 
 def require(principal, *permissions, scoped=False):

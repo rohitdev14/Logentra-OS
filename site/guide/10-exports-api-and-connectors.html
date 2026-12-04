@@ -43,11 +43,15 @@
 </ol>
 <figure><img src="images/10-backup.png" alt="The JSON export and import controls on the backup page." width="538" height="411" loading="lazy"><figcaption>The JSON export and import controls on the backup page.</figcaption></figure>
 <h3 id="use-the-api">Use the API</h3>
+<p>Select <strong>API docs</strong> in the top bar to open <code>/docs</code> on your server.</p>
+<h3 id="manage-api-keys">Manage API keys</h3>
 <ol>
-<li>Select <strong>API docs</strong> in the top bar. This opens <code>/docs</code> on your server.</li>
-<li>Open <strong>Users &amp; roles</strong> in users mode.</li>
-<li>Choose <strong>API key</strong> or <strong>Read-only key</strong> on the account row. Copy the key when it appears. The app shows the key once.</li>
+<li>In users mode, open <strong>Users &amp; roles</strong>, then select <strong>API keys</strong> on the account row.</li>
+<li>Enter a <strong>Key name</strong>, choose the account’s role or a narrower <strong>Key role</strong>, and select <strong>Create key</strong>.</li>
+<li>Copy the key before closing the dialog. The secret is shown once.</li>
+<li>To stop a key from working, find it in the list and select <strong>Revoke key</strong>.</li>
 </ol>
+<p>In <strong>Profile</strong>, signed-in users can list and revoke their own keys. Creating keys requires <strong>Users &amp; roles</strong> access.</p>
 <h3 id="connect-another-tool">Connect another tool</h3>
 <ol>
 <li>For MCP, use a read-only key for a viewer account. Follow the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/mcp.md">MCP setup instructions</a>. The current menu is <strong>Users &amp; roles</strong>.</li>
@@ -66,9 +70,8 @@
 </ul>
 <h2 id="not-in-the-app-yet">Not in the app yet</h2>
 <ul>
-<li>Webhook management, delivery replay, integration health and global audit use the API or configuration.</li>
+<li>Webhook management, delivery replay, integration health use the API or configuration.</li>
 <li>File and reading ingestion endpoints, <code>/api/ingest/file</code> and <code>/api/ingest/readings</code>, have no workflow screen. The <strong>Import</strong> page handles browser table imports separately.</li>
-<li>API key listing and revocation use the API.</li>
 </ul>
 <p>Next: <a href="glossary.html">Glossary</a> · <a href="index.html">Back to the guide</a></p>
 </main>

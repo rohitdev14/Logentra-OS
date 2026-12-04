@@ -81,7 +81,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get(PATH + "/plans").json() == {"plans": []}
         nav, = client.get("/api/bootstrap").json()["modules"]
         assert (nav["name"], nav["label"], nav["permission"]) == ("pm_schedules", "PM schedules", "pm.read")
-        assert migration_revisions(app.state.engine) == ({"pm_0002"}, {"pm_0002"})
+        assert migration_revisions(app.state.engine) == ({"0013_must_change_password", "pm_0002"}, {"0013_must_change_password", "pm_0002"})
         require_current_revision(app.state.engine)
     config = tmp_path / "pm.yaml"
     config.write_text("modules:\n  enabled: [pm_schedules]\n", encoding="utf-8")
@@ -95,7 +95,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get("/api/bootstrap").json()["modules"] == []
         assert client.post("/api/demo").status_code == 200
         assert not inspect(client.app.state.engine).has_table("pm_plans")
-        assert migration_revisions(client.app.state.engine) == ({"0012_reading_contract"}, {"0012_reading_contract"})
+        assert migration_revisions(client.app.state.engine) == ({"0013_must_change_password"}, {"0013_must_change_password"})
         assert set(client.get("/api/auth/permissions").json()["permissions"]) == ALL_PERMISSIONS
         role = client.post("/api/roles", json={"name": "local", "permissions": ["equipment.read", "pm.read"]})
         assert role.status_code == 201

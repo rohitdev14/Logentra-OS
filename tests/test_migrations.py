@@ -47,8 +47,8 @@ def test_alembic_upgrade_from_empty(tmp_path):
     reading_indexes = {ix["name"] for ix in inspect(engine).get_indexes("readings")}
     assert "ix_readings_eq_ts" in reading_indexes
     with engine.begin() as conn:
-        version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "pm_0002"
+        versions = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
+        assert versions == {"0013_must_change_password", "pm_0002"}
 
 
 def test_alembic_upgrade_from_v03(tmp_path):
@@ -89,8 +89,8 @@ def test_alembic_stamp_legacy_v03_file(tmp_path):
     with engine.begin() as conn:
         tag = conn.execute(text("SELECT tag FROM equipment WHERE id='eq_1'")).scalar()
         assert tag == "LEG-1"
-        version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "pm_0002"
+        versions = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
+        assert versions == {"0013_must_change_password", "pm_0002"}
 
 
 def test_qr_migration_round_trip(tmp_path):
@@ -385,7 +385,7 @@ def _assert_reading_contract_migration(engine, cfg):
                 VALUES (:id, 'entry', 'pump', 'flow', '2026-11-26T16:30:00', 8, 'manual', '2026')
             """), [{"id": f"large-{i:04d}"} for i in range(5001)])
 
-    command.upgrade(cfg, "heads")
+    command.upgrade(cfg, "0012_reading_contract")
     with engine.begin() as conn:
         rows = conn.execute(text("""
             SELECT id, unit, quality, source, idempotency_key FROM readings WHERE id IN ('a','b','c','d','e') ORDER BY id
@@ -404,7 +404,7 @@ def _assert_reading_contract_migration(engine, cfg):
         # Simulate restarting with the DDL and earlier batches already committed.
         conn.execute(text("UPDATE readings SET quality = NULL, unit = NULL WHERE id = 'b'"))
         conn.execute(text("UPDATE alembic_version SET version_num = '0011_site_timezone'"))
-    command.upgrade(cfg, "heads")
+    command.upgrade(cfg, "0012_reading_contract")
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT unit, quality, idempotency_key FROM readings WHERE id IN ('a','b') ORDER BY id")).all()
         assert rows == [("L/s", "good", "key"), ("m³/h", "good", None)]
@@ -413,7 +413,7 @@ def _assert_reading_contract_migration(engine, cfg):
     assert set(("unit", "quality", "idempotency_key")).isdisjoint(
         column["name"] for column in inspect(engine).get_columns("readings")
     )
-    command.upgrade(cfg, "heads")
+    command.upgrade(cfg, "0012_reading_contract")
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT unit, quality, idempotency_key FROM readings WHERE id IN ('a','b') ORDER BY id")).all()
         assert rows == [("m³/h", "good", None), ("m³/h", "good", None)]

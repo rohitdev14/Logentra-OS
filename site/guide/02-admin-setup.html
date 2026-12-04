@@ -60,17 +60,25 @@
 <p>Use <strong>Search</strong> and <strong>Category</strong> to narrow the table. <strong>Import table</strong> opens bulk import. <strong>Export CSV</strong> and <strong>Export Excel</strong> copy the table out. <strong>Delete</strong> removes a row. <strong>QR tags</strong> opens <strong>Print QR tags</strong>.</p>
 <h3 id="add-users-and-roles">Add users and roles</h3>
 <ol>
-<li>Open <strong>Users &amp; roles</strong> to see <strong>Users and roles</strong>.</li>
-<li>Select <strong>Add user</strong>.</li>
-<li>Enter <strong>Username</strong> and <strong>Display name</strong>.</li>
-<li>Set a <strong>Password</strong> of at least eight characters.</li>
-<li>Choose a <strong>Role</strong>.</li>
+<li>Open <strong>Users &amp; roles</strong> and select <strong>Add user</strong>.</li>
+<li>Enter <strong>Username</strong>, <strong>Display name</strong>, and an optional <strong>Email</strong>.</li>
+<li>Enter a <strong>Password</strong> of at least eight characters and choose a <strong>Role</strong>.</li>
+<li>Choose a <strong>Site</strong> and optionally an <strong>Area</strong>. Leave <strong>Site</strong> at <strong>All sites</strong> for an account that needs access across the installation.</li>
 <li>Select <strong>Create user</strong>.</li>
 </ol>
-<figure><img src="images/02-users.png" alt="The Users and roles page and its add-user form." width="1092" height="243" loading="lazy"><figcaption>The Users and roles page and its add-user form.</figcaption></figure>
 <div class="guide-table" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Role</th><th scope="col">What you use it for</th></tr></thead><tbody><tr><td><strong>admin</strong></td><td>Manage the whole installation.</td></tr><tr><td><strong>supervisor</strong></td><td>Manage equipment, templates, work assignment and closure, approvals, audit, webhooks and shifts.</td></tr><tr><td><strong>technician</strong></td><td>Log readings and shifts, add notes, fill records, report work, submit documents and act on handovers when rostered.</td></tr><tr><td><strong>viewer</strong></td><td>Read site data without making changes.</td></tr><tr><td><strong>ingest</strong></td><td>Send readings from an edge connector.</td></tr></tbody></table></div>
-<p>For a custom role, use <strong>Custom role</strong>, fill <strong>Name</strong>, tick the permissions and select <strong>Create role</strong>. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/permissions.md">permission table</a>.</p>
-<p>Use <strong>API key</strong>, <strong>Read-only key</strong> or <strong>Phone sessions</strong> for the selected user. <strong>Delete</strong> removes a user. Crew lead or <strong>Lead override</strong> is a roster assignment. A person assigned to lead needs <code>handover.act</code>, which the technician role includes.</p>
+<p>Use <strong>Add role</strong> to name a custom role, select its permissions, and save it. <strong>Edit role</strong> lets you update or delete a custom role. Use <strong>View role</strong> to inspect a built-in role. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/permissions.md">permission table</a>.</p>
+<h3 id="edit-access-and-reset-a-password">Edit access and reset a password</h3>
+<ol>
+<li>Filter <strong>Users &amp; roles</strong> by name, role, site, area, or status to find the account.</li>
+<li>Select <strong>Edit user</strong> to change its role, scope, display name, or email.</li>
+<li>Clear <strong>Active</strong> and select <strong>Save user</strong> to deactivate the account. Set <strong>Active</strong> again to restore access. Keep an active user with <strong>Users &amp; roles</strong> access.</li>
+<li>Select <strong>Reset password</strong> if the user is locked out. Leave <strong>Temporary password</strong> blank to generate a password or enter one of at least eight characters.</li>
+<li>Copy the temporary password before closing the dialog and share it privately. The reset signs the user out of existing sessions. At the next sign-in, the user must choose a new password and then sign in again.</li>
+</ol>
+<p>Use <strong>API keys</strong> or <strong>Phone sessions</strong> on the account row to manage those credentials. Crew lead and <strong>Lead override</strong> are roster assignments. A person assigned to lead needs <code>handover.act</code>, which the technician role includes.</p>
+<h3 id="change-your-own-password">Change your own password</h3>
+<p>Open <strong>Profile</strong>, enter your current password and your new password twice, then select <strong>Change password</strong>. This signs you out of all sessions. Sign in again with the new password.</p>
 <h3 id="add-templates-and-starter-packs">Add templates and starter packs</h3>
 <ol>
 <li>Open <strong>Templates</strong> to see <strong>Record templates</strong>. Follow <a href="07-records-and-punch-list.html#make-a-template">Make a template</a> to build one.</li>
@@ -96,7 +104,6 @@
 <ul>
 <li><strong>Settings</strong> has no area editor. Use <strong>Shifts &amp; rosters</strong>, <strong>Roster</strong>, then <strong>Add area</strong>. This action needs <code>users.manage</code>.</li>
 <li>Equipment site and area assignment use the equipment API or sync with <code>site_id</code> and <code>area_id</code>.</li>
-<li>User role and scope edits, deactivation, password reset, your own password change and key listing or revocation have no screen. The API provides user updates, password change and key management.</li>
 </ul>
 <p>Next: <a href="03-readings-and-logs.html">Readings and logs</a> · <a href="index.html">Back to the guide</a></p>
 </main>

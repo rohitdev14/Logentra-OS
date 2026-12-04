@@ -387,6 +387,7 @@ class User(Base):
     site_id: Mapped[str | None] = mapped_column(Text, ForeignKey("sites.id", ondelete="SET NULL"), index=True)
     area_id: Mapped[str | None] = mapped_column(Text, ForeignKey("areas.id", ondelete="SET NULL"), index=True)
     is_active: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    must_change_password: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[str] = mapped_column(Text, nullable=False)
     last_login_at: Mapped[str | None] = mapped_column(Text)

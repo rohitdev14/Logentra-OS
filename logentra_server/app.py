@@ -5,6 +5,7 @@ import io
 import json
 import logging
 from contextlib import ExitStack, asynccontextmanager, contextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -255,7 +256,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     read_rd = perm("readings.read")
     manage_settings = perm("settings.manage")
     manage_hooks = perm("webhooks.manage")
-    read_audit = perm("audit.read")
 
     module_principal = Depends(get_principal)
     auth_router = auth_users.build_router(get_db, get_principal, settings)
@@ -691,34 +691,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"mqtt_enabled": settings.mqtt.enabled, "mqtt_connected": bool(mqtt_connected and mqtt_connected.is_set()),
                 "delivery_worker": bool(worker and worker.thread.is_alive()), "deliveries": counts}
 
-    @app.get("/api/audit", tags=["system"], dependencies=read_audit)
+    @app.get("/api/audit", tags=["system"], dependencies=perm("audit.read", scoped=True))
     def list_audit(
         db: Session = Depends(get_db),
         limit: int = 100,
         entity_type: str | None = None,
         page: int | None = None,
         page_size: int | None = None,
+        actor: str | None = None,
+        action: str | None = None,
+        entity_id: str | None = None,
+        since: date | None = None,
+        until: date | None = None,
     ):
-        q = db.query(AuditLog).order_by(AuditLog.ts.desc())
-        if entity_type:
-            q = q.filter(AuditLog.entity_type == entity_type)
+        """List audit entries with exact field filters and inclusive UTC dates."""
+        q = db.query(AuditLog).order_by(AuditLog.ts.desc(), AuditLog.id.desc())
+        for field, value in ((AuditLog.entity_type, entity_type), (AuditLog.actor, actor),
+                             (AuditLog.action, action), (AuditLog.entity_id, entity_id)):
+            if value:
+                q = q.filter(field == value)
+        if since and until and since > until:
+            raise HTTPException(422, "The start date must be on or before the end date")
+        if since:
+            q = q.filter(AuditLog.ts >= since.isoformat())
+        if until and until != date.max:
+            q = q.filter(AuditLog.ts < (until + timedelta(days=1)).isoformat())
         if page is not None:
             from logentra_server.pagination import clamp_page, page_result
             page, page_size = clamp_page(page, page_size)
             total = q.count()
-            rows = q.offset((page - 1) * page_size).limit(page_size).all()
-            items = [
-                {"id": a.id, "ts": a.ts, "actor": a.actor, "user_id": a.user_id, "action": a.action,
-                 "entity_type": a.entity_type, "entity_id": a.entity_id, "detail": loads(a.detail)}
-                for a in rows
-            ]
-            return page_result(items, total, page, page_size)
-        rows = q.limit(limit).all()
-        return [
+            q = q.offset((page - 1) * page_size).limit(page_size)
+        else:
+            q = q.limit(limit)
+        items = [
             {"id": a.id, "ts": a.ts, "actor": a.actor, "user_id": a.user_id, "action": a.action,
              "entity_type": a.entity_type, "entity_id": a.entity_id, "detail": loads(a.detail)}
-            for a in rows
+            for a in q
         ]
+        return items if page is None else page_result(items, total, page, page_size)
 
     return app
 

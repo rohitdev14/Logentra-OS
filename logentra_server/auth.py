@@ -138,6 +138,7 @@ class Principal:
     api_key_id: str | None = None
     is_active: bool = True
     user_role_name: str | None = None
+    must_change_password: bool = False
 
     @property
     def actor(self) -> str:
@@ -171,6 +172,7 @@ class Principal:
             "permissions": sorted(self.permissions),
             "site_id": self.site_id,
             "area_id": self.area_id,
+            "must_change_password": self.must_change_password,
         }
 
 
@@ -207,7 +209,19 @@ def principal_from_user(user, role=None) -> Principal:
         site_id=user.site_id,
         area_id=user.area_id,
         is_active=bool(user.is_active),
+        must_change_password=bool(user.must_change_password),
     )
+
+
+PASSWORD_CHANGE_REQUIRED = "You must change your password before continuing"
+PASSWORD_CHANGE_ROUTES = frozenset({
+    ("POST", "/api/auth/change-password"), ("POST", "/api/auth/logout"), ("GET", "/api/auth/me"),
+})
+
+
+def enforce_password_change(principal: Principal, method: str, path: str) -> None:
+    if principal.must_change_password and (method, path) not in PASSWORD_CHANGE_ROUTES:
+        raise HTTPException(403, PASSWORD_CHANGE_REQUIRED)
 
 
 def authenticate(
@@ -218,6 +232,7 @@ def authenticate(
     authorization: str | None,
     actor_hint: str | None = None,
     request_path: str = "",
+    request_method: str = "",
 ) -> Principal:
     """Resolve the caller. `settings.auth_mode` is `open` (default) or `users`."""
     from logentra_server.models import ApiKey, Role, SessionToken, User
@@ -258,6 +273,7 @@ def authenticate(
                     role_id=key_row.role_id,
                     permissions=perms,
                 )
+            enforce_password_change(p, request_method, request_path)
             key_row.last_used_at = utcnow_iso()
             p.mode = "api_key"
             p.api_key_id = key_row.id
@@ -278,8 +294,10 @@ def authenticate(
             user = db.get(User, tok.user_id)
             if not user or not user.is_active:
                 raise HTTPException(status_code=401, detail="Invalid or missing credentials")
+            principal = principal_from_user(user)
+            enforce_password_change(principal, request_method, request_path)
             tok.last_used_at = utcnow_iso()
-            return principal_from_user(user)
+            return principal
 
     # Legacy global API key (config / LOGENTRA_API_KEY, or deprecated LOGBOOK_API_KEY)
     expected = getattr(settings, "api_key", "") or ""
@@ -349,6 +367,7 @@ def make_auth_dependency(settings, SessionLocal):
                 x_api_key=x_api_key,
                 authorization=authorization,
                 request_path=request.url.path,
+                request_method=request.method,
                 actor_hint=request.headers.get("X-Logentra-Actor") or request.headers.get("X-Logbook-Actor"),
             )
             db.commit()

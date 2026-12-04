@@ -300,7 +300,8 @@ def expected_access(policy, actor, ids):
     if policy.object_kind == "work_order" and policy.action == "delete":
         return role in {"admin", "supervisor", "technician"}
     if policy.condition == "self_or_manage":
-        return ids["uid_"] == f"matrix-{role}" or actor == "scoped" or "users.manage" in permissions
+        owner = "technician" if actor == "api_key" else actor
+        return ids["uid_"] == f"matrix-{owner}" or "users.manage" in permissions
     return True
 
 

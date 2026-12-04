@@ -1173,6 +1173,21 @@ body.login-open .app { display: none; }
 @media(max-width:880px){.shift-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.timeline-row{grid-template-columns:2.5rem 12px minmax(0,1fr);gap:.35rem}.timeline-row::before{left:calc(2.5rem + .35rem + 5px)}}
 
+.admin-form { margin-block: .75rem; }
+.admin-dialog {
+  width: min(52rem, calc(100% - 2rem));
+  background: var(--bg);
+  color: var(--ink);
+  max-height: calc(100% - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.admin-dialog [method="dialog"] { margin-top: .75rem; }
+.admin-permissions { grid-column: 1 / -1; }
+.admin-permissions label { display: inline-block; margin: .25rem .75rem .25rem 0; }
+#admin-users td:last-child .btn { margin: .125rem; }
+
   </style>
 </head>
 <body>
@@ -1192,6 +1207,7 @@ body.login-open .app { display: none; }
         <p id="login-error" class="form-error" hidden></p>
         <button type="submit" class="btn btn-primary" style="width:100%;margin-top:.6rem">Sign in</button>
       </form>
+      <section id="required-password" hidden></section>
       <p class="tiny" style="margin-top:1rem">On-prem v0.8.5. Create the first admin with <code>python run.py create-admin</code>.</p>
     </div>
   </div>
@@ -1226,6 +1242,7 @@ body.login-open .app { display: none; }
         <button type="button" data-view="import"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg><span class="lbl">Import</span></button>
         <button type="button" data-view="rosters" data-need-perm="shifts.manage"><span class="icon" aria-hidden="true">▦</span><span class="lbl">Shifts &amp; rosters</span></button>
         <button type="button" data-view="backup"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span class="lbl">Backup</span></button>
+        <button type="button" data-view="audit" data-need-perm="audit.read"><span class="lbl">Audit log</span></button>
         <div id="module-nav-admin" style="display:contents"></div>
       </nav>
       <div class="sidebar-foot">
@@ -1774,6 +1791,8 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       return r;
     }),
     logout: () => req("POST", "/auth/logout").catch(() => null).finally(() => setToken("")),
+    changePassword: (body) => req("POST", "/auth/change-password", body, { skipAuthHandler: true }),
+    listAudit: (params) => req("GET", "/audit" + qs(params)),
     me: () => req("GET", "/auth/me"),
     listEquipment: (params) => req("GET", "/equipment" + qs(params)),
     listWorkOrders: (params) => req("GET", "/work-orders" + qs(params)),
@@ -1792,6 +1811,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     listUsers: (params) => req("GET", "/users" + qs(params)),
     createUser: (body) => req("POST", "/users", body),
     patchUser: (id, body) => req("PATCH", "/users/" + encodeURIComponent(id), body),
+    resetPassword: (id, body) => req("POST", "/users/" + encodeURIComponent(id) + "/reset-password", body),
     deleteUser: (id) => req("DELETE", "/users/" + encodeURIComponent(id)),
     listRoles: () => req("GET", "/roles"),
     createRole: (body) => req("POST", "/roles", body),
@@ -4656,6 +4676,432 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   };
 })();
 
+/* Shared controls and screens for account administration. */
+(function (global) {
+  "use strict";
+
+  const api = global.LogbookAPI;
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]);
+  const entries = form => Object.fromEntries(new FormData(form));
+  const label = (title, control) => `<label class="fld"><span>${esc(title)}</span>${control}</label>`;
+  const input = (name, title, type = "text", value = "", attributes = "") =>
+    label(title, `<input name="${name}" type="${type}" value="${esc(value)}" ${attributes}>`);
+  function select(name, title, rows, value, placeholder) {
+    return label(title, `<select name="${name}" aria-label="${esc(title)}">${options(rows, value, placeholder)}</select>`);
+  }
+  function options(rows, value, placeholder) {
+    return (placeholder ? `<option value="">${esc(placeholder)}</option>` : "") +
+      rows.map(row => `<option value="${esc(row.id)}" ${row.id === value ? "selected" : ""}>${esc(row.name)}</option>`).join("");
+  }
+  function table(headers, rows, empty) {
+    if (!rows.length) return `<p class="empty">${esc(empty)}</p>`;
+    return `<div class="table-wrap"><table class="sheet"><thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  function pager(act, data) {
+    const page = data.page || 1, pages = data.pages || 1;
+    if (pages <= 1) return "";
+    return '<button class="btn btn-sm" data-act="' + act + '" data-page="' + (page - 1) + '" ' + (page <= 1 ? "disabled" : "") + ">Previous</button> " +
+      "<span class='tiny'>Page " + page + " of " + pages + "</span> " +
+      '<button class="btn btn-sm" data-act="' + act + '" data-page="' + (page + 1) + '" ' + (page >= pages ? "disabled" : "") + ">Next</button>";
+  }
+
+  function form(fields, submit) {
+    return `<form class="admin-form"><div class="form-grid">${fields}</div>
+      <button class="btn btn-primary" type="submit">${esc(submit)}</button><p class="form-error" role="alert" hidden></p></form>`;
+  }
+  function filters(fields) {
+    return form(fields, "Apply filters");
+  }
+  function locationFields(sites, values = {}, filtering = false) {
+    const areas = sites.find(site => site.id === values.site_id)?.areas || [];
+    return select("site_id", "Site", sites, values.site_id, "All sites") +
+      select("area_id", "Area", areas, values.area_id, filtering ? "Any area" : "All areas");
+  }
+  function bindLocation(formElement, sites, placeholder) {
+    const site = formElement.elements.site_id;
+    const area = formElement.elements.area_id;
+    function update(value) {
+      const areas = sites.find(row => row.id === site.value)?.areas || [];
+      area.innerHTML = options(areas, value, placeholder);
+      area.disabled = !areas.length;
+    }
+    update(area.value);
+    site.addEventListener("change", () => update(""));
+  }
+  function report(node, message) {
+    node.textContent = message;
+    node.hidden = !message;
+  }
+  function bindForm(element, submit) {
+    element.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = element.querySelector('button[type="submit"]');
+      const error = element.querySelector(".form-error");
+      button.disabled = true;
+      report(error, "");
+      try {
+        await submit(entries(element));
+      } catch (failure) {
+        report(error, failure.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+  function dialog(title, body) {
+    const element = document.createElement("dialog");
+    element.className = "admin-dialog";
+    element.setAttribute("aria-label", title);
+    element.innerHTML = `<h3>${esc(title)}</h3>${body}<form method="dialog"><button class="btn">Close</button></form>`;
+    document.body.append(element);
+    element.addEventListener("close", () => element.remove(), { once: true });
+    element.showModal();
+    return element;
+  }
+  function secretDialog(title, secret) {
+    const element = dialog(title, `<p>Copy this secret before closing. It is shown only once.</p>
+      ${input("secret", "Secret", "text", "", "readonly")}
+      <button class="btn" data-copy>Copy</button> <span role="status"></span>`);
+    const value = element.querySelector('input[name="secret"]');
+    value.value = secret;
+    value.select();
+    element.querySelector("[data-copy]").onclick = async () => {
+      const status = element.querySelector('[role="status"]');
+      try {
+        await navigator.clipboard.writeText(value.value);
+        status.textContent = "Copied.";
+      } catch (error) {
+        value.select();
+        status.textContent = "Secret selected. Use your browser’s copy shortcut.";
+      }
+    };
+    return new Promise(resolve => element.addEventListener("close", resolve, { once: true }));
+  }
+  function confirmAction(message) {
+    return global.confirm(message);
+  }
+  function mount(id, markup, bind) {
+    queueMicrotask(() => {
+      const element = document.getElementById(id);
+      if (element && !element.dataset.bound) {
+        element.dataset.bound = "true";
+        bind(element);
+      }
+    });
+    return `<section id="${id}">${markup}</section>`;
+  }
+  function bindPages(host, action, load) {
+    host.querySelectorAll(`[data-act="${action}"]`).forEach(button => {
+      button.onclick = () => load(Number(button.dataset.page));
+    });
+  }
+  function button(action, id, title) {
+    return `<button class="btn btn-sm" type="button" data-${action}="${esc(id)}">${esc(title)}</button>`;
+  }
+  async function showKeys(host, userId) {
+    const rows = await api.listApiKeys(userId);
+    host.innerHTML = table(["Name", "Prefix", "Role", "Expires", "Last used", "Status", ""], rows.map(key => [
+      ...[key.name, key.prefix, key.role, key.expires_at, key.last_used_at].map(value => esc(value || "—")),
+      key.revoked ? "Revoked" : key.expires_at && Date.parse(key.expires_at) <= Date.now() ? "Expired" : "Active",
+      key.revoked ? "" : button("revoke", key.id, "Revoke key"),
+    ]), "No API keys.");
+    host.querySelectorAll("[data-revoke]").forEach(control => {
+      control.onclick = async () => {
+        if (!confirmAction("Revoke this API key? Calls using it will stop working.")) return;
+        control.disabled = true;
+        try {
+          await api.revokeApiKey(userId, control.dataset.revoke);
+          await showKeys(host, userId);
+        } catch (error) {
+          global.Logbook._toast(error.message);
+          control.disabled = false;
+        }
+      };
+    });
+  }
+
+  function signInAgain(message) {
+    api.setToken("");
+    global.Logbook._ui.view = "dashboard";
+    global.LogbookV4.showLogin(message);
+  }
+  function passwordForm(required) {
+    return form(
+      input("current_password", required ? "Temporary password" : "Current password", "password", "",
+        'required maxlength="1024" autocomplete="current-password"') +
+      input("new_password", "New password", "password", "", 'required minlength="8" maxlength="1024" autocomplete="new-password"') +
+      input("confirm_password", "Confirm new password", "password", "", 'required minlength="8" maxlength="1024" autocomplete="new-password"'),
+      "Change password");
+  }
+  function bindPassword(host) {
+    bindForm(host.querySelector("form"), async ({ current_password, new_password, confirm_password }) => {
+      if (new_password !== confirm_password) throw new Error("The new passwords do not match.");
+      await api.changePassword({ current_password, new_password });
+      host.querySelector("form").reset();
+      signInAgain("Password changed. Sign in again.");
+    });
+  }
+  function requirePasswordChange() {
+    global.LogbookV4.showLogin();
+    document.getElementById("login-form").hidden = true;
+    const host = document.getElementById("required-password");
+    host.hidden = false;
+    host.innerHTML = `<h2>Change your temporary password</h2>${passwordForm(true)}
+      <button type="button" class="btn" data-sign-out>Sign out</button>`;
+    bindPassword(host);
+    host.querySelector("[data-sign-out]").onclick = async () => {
+      await api.logout();
+      signInAgain("Signed out.");
+    };
+    host.querySelector("input").focus();
+  }
+  function profile() {
+    return mount("admin-profile", `<section class="card"><h3>Change password</h3>${passwordForm(false)}</section>
+      <section class="card"><h3>API keys</h3><div data-key-list></div></section>`, host => {
+      bindPassword(host);
+      const list = host.querySelector("[data-key-list]");
+      showKeys(list, global.Logbook.getState().me.id).catch(error => { list.textContent = error.message; });
+    });
+  }
+
+  function editUser(user, roles, sites, refresh) {
+    const adding = !user;
+    const values = user || { role_id: roles.find(role => role.name === "technician")?.id, is_active: true };
+    const panel = dialog(adding ? "Add user" : "Edit user", form(
+      (adding ? input("username", "Username", "text", "", "required") : `<p>${esc(user.username)}</p>`) +
+      input("display_name", "Display name", "text", values.display_name) +
+      input("email", "Email", "email", values.email) +
+      (adding ? input("password", "Password", "password", "", 'required minlength="8" maxlength="1024" autocomplete="new-password"') : "") +
+      select("role_id", "Role", roles, values.role_id) + locationFields(sites, values) +
+      label("Active", `<input name="is_active" type="checkbox" ${values.is_active ? "checked" : ""}>`),
+      adding ? "Create user" : "Save user"));
+    const editor = panel.querySelector("form");
+    bindLocation(editor, sites, "All areas");
+    bindForm(editor, async data => {
+      data.is_active = Boolean(data.is_active);
+      data.site_id ||= null;
+      data.area_id ||= null;
+      if (!adding && user.is_active && !data.is_active && !confirmAction(`Deactivate ${user.username}?`)) return;
+      const updated = adding ? await api.createUser(data) : await api.patchUser(user.id, data);
+      panel.close();
+      if (updated.id === global.Logbook.getState().me?.id) {
+        if (!updated.is_active) {
+          signInAgain("Account deactivated.");
+          return;
+        }
+        const me = await api.me();
+        if (!me.permissions.includes("users.manage")) global.Logbook._ui.view = "dashboard";
+        await global.Logbook.resumeAfterLogin(me);
+        global.Logbook.render();
+      } else {
+        await refresh();
+      }
+    });
+  }
+
+  function resetUser(user, refresh) {
+    const panel = dialog(`Reset password for ${user.username}`, form(
+      input("password", "Temporary password (leave blank to generate)", "password", "",
+        'minlength="8" maxlength="1024" autocomplete="new-password"'), "Reset password"));
+    bindForm(panel.querySelector("form"), async ({ password }) => {
+      const result = await api.resetPassword(user.id, password ? { password } : {});
+      panel.close();
+      await secretDialog("Temporary password", result.temporary_password);
+      if (user.id === global.Logbook.getState().me?.id) signInAgain("Password reset. Sign in again.");
+      else await refresh();
+    });
+  }
+
+  function manageKeys(user, roles) {
+    const role = roles.find(row => row.id === user.role_id);
+    const eligible = roles.filter(row => row.permissions.every(permission => role?.permissions.includes(permission)));
+    const panel = dialog(`API keys for ${user.username}`, `<div data-key-list>Loading…</div>
+      ${form(input("name", "Key name", "text", "", "required") +
+        select("role_id", "Key role", eligible, "", "User’s role"), "Create key")}`);
+    const host = panel.querySelector("[data-key-list]");
+    showKeys(host, user.id).catch(error => { host.textContent = error.message; });
+    const editor = panel.querySelector("form");
+    bindForm(editor, async ({ name, role_id }) => {
+      const result = await api.createApiKey(user.id, role_id ? { name, role_id } : { name });
+      editor.reset();
+      await secretDialog("New API key", result.key);
+      await showKeys(host, user.id);
+    });
+  }
+
+  function editRole(role, permissions, refresh) {
+    const selected = role?.permissions || [];
+    const readOnly = role?.built_in;
+    const fields = input("name", "Role name", "text", role?.name, readOnly ? "readonly" : "required") +
+      input("description", "Description", "text", role?.description, readOnly ? "readonly" : "") +
+      `<fieldset class="admin-permissions"><legend>Permissions</legend>${permissions.map(permission =>
+        `<label><input type="checkbox" name="permissions" value="${esc(permission)}"
+          ${selected.includes(permission) ? "checked" : ""} ${readOnly ? "disabled" : ""}> ${esc(permission)}</label>`).join("")}</fieldset>`;
+    const panel = dialog(readOnly ? "View built-in role" : role ? "Edit role" : "Add role",
+      readOnly ? fields : form(fields, "Save role"));
+    if (readOnly) return;
+    const editor = panel.querySelector("form");
+    bindForm(editor, async ({ name, description }) => {
+      const data = { name, description, permissions: new FormData(editor).getAll("permissions") };
+      if (role) await api.patchRole(role.id, data);
+      else await api.createRole(data);
+      panel.close();
+      if (role?.id === global.Logbook.getState().me?.role_id) {
+        const me = await api.me();
+        if (!me.permissions.includes("users.manage")) global.Logbook._ui.view = "dashboard";
+        await global.Logbook.resumeAfterLogin(me);
+        global.Logbook.render();
+      } else {
+        await refresh();
+      }
+    });
+    if (role) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-danger";
+      remove.textContent = "Delete role";
+      editor.after(remove);
+      remove.onclick = async () => {
+        if (!confirmAction(`Delete the ${role.name} role?`)) return;
+        remove.disabled = true;
+        try {
+          await api.deleteRole(role.id);
+          panel.close();
+          await refresh();
+        } catch (error) {
+          report(editor.querySelector(".form-error"), error.message);
+          remove.disabled = false;
+        }
+      };
+    }
+  }
+
+  async function bindUsers(root) {
+    const userCard = root.querySelector("[data-users]");
+    const roleCard = root.querySelector("[data-roles]");
+    const errorBox = root.querySelector(".admin-error");
+    try {
+      const [sites, catalog] = await Promise.all([api.listSites(), api.listPermissions()]);
+      let roles = await api.listRoles();
+      userCard.innerHTML = `<button class="btn" type="button" data-add-user>Add user</button>
+        ${filters(input("q", "Search users") + select("role_id", "Role", roles, "", "Any role") +
+          locationFields(sites, {}, true) +
+          select("active", "Status", [{ id: "true", name: "Active" }, { id: "false", name: "Inactive" }], "", "Any status"))}
+        <div data-user-list></div>`;
+      const editor = userCard.querySelector("form");
+      const host = userCard.querySelector("[data-user-list]");
+      bindLocation(editor, sites, "Any area");
+      let page = 1;
+      let request = 0;
+      async function load(next = page) {
+        const current = ++request;
+        report(errorBox, "");
+        try {
+          const data = await api.listUsers({ ...entries(editor), page: next, page_size: 20 });
+          if (current !== request) return;
+          if (!data.items.length && next > 1) return load(next - 1);
+          page = data.page;
+          host.innerHTML = table(["Username", "Display name", "Email", "Role", "Site", "Area", "Status", "Actions"],
+            data.items.map(user => {
+              const site = sites.find(row => row.id === user.site_id);
+              return [
+                ...[user.username, user.display_name, user.email, user.role, site?.name || "All sites",
+                  site?.areas.find(area => area.id === user.area_id)?.name || "All areas",
+                  user.is_active ? "Active" : "Inactive"].map(esc),
+                button("edit-user", user.id, "Edit user") + button("reset-user", user.id, "Reset password") +
+                  button("user-keys", user.id, "API keys") + button("user-sessions", user.id, "Phone sessions"),
+              ];
+            }), "No users match these filters.") + `<div class="pager">${pager("admin-users-page", data)}</div>`;
+          const actions = {
+            editUser: user => editUser(user, roles, sites, load),
+            resetUser: user => resetUser(user, load),
+            userKeys: user => manageKeys(user, roles),
+            userSessions: user => global.LogentraQR.openUserSessions(user.id),
+          };
+          host.querySelectorAll("button").forEach(control => {
+            for (const [action, run] of Object.entries(actions)) {
+              if (control.dataset[action]) {
+                control.onclick = () => run(data.items.find(user => user.id === control.dataset[action]));
+              }
+            }
+          });
+          bindPages(host, "admin-users-page", load);
+        } catch (error) {
+          if (current === request) report(errorBox, error.message);
+        }
+      }
+      function showRoles() {
+        roleCard.innerHTML = `<h3>Roles</h3><button class="btn" data-add-role>Add role</button>` +
+          table(["Role", "Description", "Type", ""], roles.map(role => [
+            esc(role.name), esc(role.description), role.built_in ? "Built-in" : "Custom",
+            button("edit-role", role.id, role.built_in ? "View role" : "Edit role"),
+          ]), "No roles.");
+        roleCard.querySelector("[data-add-role]").onclick = () => editRole(null, catalog.permissions, refreshRoles);
+        roleCard.querySelectorAll("[data-edit-role]").forEach(control => {
+          control.onclick = () => editRole(roles.find(role => role.id === control.dataset.editRole), catalog.permissions, refreshRoles);
+        });
+      }
+      async function refreshRoles() {
+        try {
+          roles = await api.listRoles();
+          const filter = editor.elements.role_id;
+          filter.innerHTML = options(roles, filter.value, "Any role");
+          showRoles();
+          await load(1);
+        } catch (error) {
+          report(errorBox, error.message);
+        }
+      }
+      userCard.querySelector("[data-add-user]").onclick = () => editUser(null, roles, sites, load);
+      bindForm(editor, () => load(1));
+      showRoles();
+      await load();
+    } catch (error) {
+      report(errorBox, error.message);
+    }
+  }
+
+  function viewUsers() {
+    return mount("admin-users", `<h2>Users and roles</h2><p role="alert" class="form-error admin-error" hidden></p>
+      <section class="card" data-users>Loading users…</section><section class="card" data-roles></section>`, bindUsers);
+  }
+
+  function viewAudit() {
+    return mount("admin-audit", `<h2>Audit log</h2><section class="card">
+      ${filters(input("actor", "Actor") + input("action", "Action") + input("entity_type", "Entity type") +
+        input("entity_id", "Entity ID") + input("since", "From date (UTC)", "date") + input("until", "To date (UTC)", "date"))}
+      <div data-audit-results></div></section>`, root => {
+      const editor = root.querySelector("form");
+      const host = root.querySelector("[data-audit-results]");
+      const errorBox = editor.querySelector(".form-error");
+      let request = 0;
+      async function load(page) {
+        const current = ++request;
+        report(errorBox, "");
+        try {
+          const data = await api.listAudit({ ...entries(editor), page, page_size: 20 });
+          if (current !== request) return;
+          host.innerHTML = table(["Time (UTC)", "Actor", "Action", "Entity type", "Entity ID", "Details"],
+            data.items.map(row => [row.ts, row.actor, row.action, row.entity_type, row.entity_id,
+              row.detail && Object.keys(row.detail).length ? JSON.stringify(row.detail) : ""].map(esc)),
+            "No audit entries match these filters.") + `<div class="pager">${pager("admin-audit-page", data)}</div>`;
+          bindPages(host, "admin-audit-page", load);
+        } catch (error) {
+          if (current === request) report(errorBox, error.message);
+        }
+      }
+      bindForm(editor, () => load(1));
+      load(1);
+    });
+  }
+
+  global.LogentraAdmin = { table, pager, form, filters, locationFields, bindLocation, secretDialog, confirmAction,
+    viewUsers, viewAudit, profile, requirePasswordChange };
+})(window);
+
 /* v0.4 screens: login gate, work orders, users/roles, permission-aware chrome. */
 (function (global) {
   "use strict";
@@ -4684,7 +5130,9 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     const authMode = (state && state.auth_mode) || (me && me.mode) || "open";
     document.querySelectorAll("[data-need-perm]").forEach((el) => {
       const need = el.getAttribute("data-need-perm");
-      const ok = !need || need.split(/\s+/).every((p) => can(p));
+      const globalOnly = el.dataset.view === "users";
+      const inScope = !globalOnly || !(me?.site_id || me?.area_id);
+      const ok = inScope && (!need || need.split(/\s+/).every((p) => can(p)));
       el.hidden = !ok;
       if (el.tagName === "BUTTON" || el.tagName === "A") {
         el.style.display = ok ? "" : "none";
@@ -4743,6 +5191,10 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     const gate = document.getElementById("login-gate");
     if (!gate) return;
     gate.hidden = false;
+    document.getElementById("login-form").hidden = false;
+    const required = document.getElementById("required-password");
+    required.hidden = true;
+    required.replaceChildren();
     document.body.classList.add("login-open");
     const err = document.getElementById("login-error");
     if (err) {
@@ -4764,7 +5216,10 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     if (!health || health.auth_mode !== "users") return true;
     if (api.getToken()) {
       try {
-        await api.me();
+        if ((await api.me()).must_change_password) {
+          global.LogentraAdmin.requirePasswordChange();
+          return false;
+        }
         hideLogin();
         return true;
       } catch (e) {
@@ -4809,11 +5264,15 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       const err = document.getElementById("login-error");
       try {
         const result = await global.LogbookAPI.login(user, pass);
+        document.getElementById("login-pass").value = "";
+        if (result.user.must_change_password) {
+          global.LogentraAdmin.requirePasswordChange();
+          return;
+        }
         if (global.Logbook) {
           await global.Logbook.resumeAfterLogin(result.user);
           global.Logbook.render();
         }
-        document.getElementById("login-pass").value = "";
         hideLogin();
       } catch (e) {
         if (e && e.status === 429) {
@@ -4973,16 +5432,8 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
             </div>
           </section>`).join("")}
       </div>
-      ${data.pages > 1 ? '<div class="pager">' + pager("wo-page", data) + "</div>" : ""}
+      ${data.pages > 1 ? '<div class="pager">' + global.LogentraAdmin.pager("wo-page", data) + "</div>" : ""}
     `;
-  }
-
-  function pager(act, data) {
-    const page = data.page || 1, pages = data.pages || 1;
-    if (pages <= 1) return "";
-    return '<button class="btn btn-sm" data-act="' + act + '" data-page="' + (page - 1) + '" ' + (page <= 1 ? "disabled" : "") + ">Previous</button> " +
-      "<span class='tiny'>Page " + page + " of " + pages + "</span> " +
-      '<button class="btn btn-sm" data-act="' + act + '" data-page="' + (page + 1) + '" ' + (page >= pages ? "disabled" : "") + ">Next</button>";
   }
 
   function viewWorkOrderDetail() {
@@ -5115,72 +5566,14 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   }
 
   /* ---------- users / roles ---------- */
-  function viewUsers() {
-    const users = cache.users || [];
-    const roles = cache.roles || [];
-    const perms = (cache.permissions || []).slice();
-    return `
-      <div class="row spread">
-        <div>
-          <h2>Users and roles</h2>
-          <p class="page-lead">Built-in roles: admin, supervisor, technician, viewer. You can also create a custom role from the permission list and optionally scope a user to a site or area.</p>
-        </div>
-      </div>
-      <div class="card">
-        <h3>Users</h3>
-        <div class="table-wrap">
-          <table class="sheet">
-            <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Site</th><th>Active</th><th></th></tr></thead>
-            <tbody>
-              ${users.map((u) =>
-                "<tr><td>" + esc(u.username) + "</td><td>" + esc(u.display_name) + "</td><td>" + esc(u.role || "") +
-                "</td><td>" + esc(u.site_id || "—") + "</td><td>" + (u.is_active ? "yes" : "no") +
-                "</td><td class='no-print'><button class='btn btn-sm' data-act='usr-key' data-id='" + esc(u.id) + "'>API key</button> " +
-                "<button class='btn btn-sm' data-act='usr-key-ro' data-id='" + esc(u.id) + "'>Read-only key</button> " +
-                "<button class='btn btn-sm' data-qr-user='" + esc(u.id) + "'>Phone sessions</button> " +
-                "<button class='btn btn-sm btn-danger' data-act='usr-del' data-id='" + esc(u.id) + "'>Delete</button></td></tr>"
-              ).join("") || '<tr><td colspan="6"><p class="empty">No users in the directory. In single-user mode the app works without accounts.</p></td></tr>'}
-            </tbody>
-          </table>
-        </div>
-        <h3 style="margin-top:1rem">Add user</h3>
-        <div class="form-grid">
-          <label class="fld"><span>Username</span><input type="text" id="usr-name"></label>
-          <label class="fld"><span>Display name</span><input type="text" id="usr-disp"></label>
-          <label class="fld"><span>Password</span><input type="password" id="usr-pass" minlength="8"></label>
-          <label class="fld"><span>Role</span>
-            <select id="usr-role">${roles.map((r) => "<option value=\"" + esc(r.name) + "\">" + esc(r.name) + "</option>").join("")}</select>
-          </label>
-        </div>
-        <button class="btn btn-primary" data-act="usr-create">Create user</button>
-      </div>
-      <div class="card">
-        <h3>Roles</h3>
-        ${roles.map((r) =>
-          "<div class='role-block'><strong>" + esc(r.name) + "</strong> " +
-          (r.built_in ? "<span class='kind-pill'>built-in</span>" : "<span class='kind-pill'>custom</span>") +
-          "<p class='tiny'>" + esc(r.description || "") + "</p>" +
-          "<p class='tiny'>" + esc((r.permissions || []).join(", ")) + "</p></div>"
-        ).join("")}
-        <h3 style="margin-top:1rem">Custom role</h3>
-        <label class="fld"><span>Name</span><input type="text" id="role-name" placeholder="planner"></label>
-        <div class="perm-grid">
-          ${perms.map((p) => "<label class='check'><input type='checkbox' data-perm='" + esc(p) + "'> " + esc(p) + "</label>").join("")}
-        </div>
-        <button class="btn" data-act="role-create">Create role</button>
-      </div>
-    `;
-  }
-
   async function refreshUsers() {
     const api = global.LogbookAPI;
-    const jobs = [];
-    jobs.push(api.listUsers().then((r) => { cache.users = Array.isArray(r) ? r : (r.items || []); }).catch(() => { cache.users = []; }));
-    if (can("users.manage")) {
-      jobs.push(api.listRoles().then((r) => { cache.roles = r; }).catch(() => { cache.roles = []; }));
-      jobs.push(api.listPermissions().then((r) => { cache.permissions = r.permissions || []; }).catch(() => {}));
+    try {
+      const result = await api.listUsers();
+      cache.users = Array.isArray(result) ? result : result.items || [];
+    } catch (error) {
+      cache.users = [];
     }
-    await Promise.all(jobs);
   }
 
   /* ---------- actions ---------- */
@@ -5191,7 +5584,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
 
   const V4_ACTS = new Set([
     "wo-new","wo-open","wo-page","wo-create","wo-save","wo-comment","wo-labour","wo-attach","wo-rules",
-    "wor-create","wor-toggle","wor-del","usr-create","usr-del","usr-key","usr-key-ro","role-create",
+    "wor-create","wor-toggle","wor-del",
   ]);
 
   function handleAction(act, el, ev) {
@@ -5305,37 +5698,6 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         L.render();
         return true;
       }
-      if (act === "usr-create") {
-        await api.createUser({
-          username: document.getElementById("usr-name").value,
-          display_name: document.getElementById("usr-disp").value,
-          password: document.getElementById("usr-pass").value,
-          role: document.getElementById("usr-role").value,
-        });
-        await refreshUsers();
-        L.render();
-        return true;
-      }
-      if (act === "usr-del") {
-        if (!confirm("Delete this user?")) return true;
-        await api.deleteUser(el.dataset.id);
-        await refreshUsers();
-        L.render();
-        return true;
-      }
-      if (act === "usr-key" || act === "usr-key-ro") {
-        const options = act === "usr-key-ro" ? { name: "MCP read-only key", role: "viewer" } : { name: "UI key" };
-        const created = await api.createApiKey(el.dataset.id, options);
-        alert("API key (shown only once):\n\n" + created.key);
-        return true;
-      }
-      if (act === "role-create") {
-        const permissions = Array.from(document.querySelectorAll("[data-perm]:checked")).map((i) => i.getAttribute("data-perm"));
-        await api.createRole({ name: document.getElementById("role-name").value, permissions });
-        await refreshUsers();
-        L.render();
-        return true;
-      }
     } catch (e) {
       alert(e.message || String(e));
       return true;
@@ -5368,16 +5730,14 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     woDetail: viewWorkOrderDetail,
     woNew: viewWorkOrderNew,
     woRules: viewRules,
-    users: viewUsers,
+    users: global.LogentraAdmin.viewUsers,
+    audit: global.LogentraAdmin.viewAudit,
   };
 
   async function beforeView(name, ui) {
     if (name === "workorders") {
       if (cache.users.length === 0) refreshUsers();
       await loadWorkOrderList(ui);
-    }
-    if (name === "users") {
-      await refreshUsers();
     }
   }
 
@@ -6534,8 +6894,16 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
 
   window.LogentraQR = {
     readingPhotos, readingValue, pagedReadingHistory,
+    openUserSessions(userId) {
+      const dialog = document.createElement("dialog");
+      dialog.innerHTML = '<h3>Phone sessions</h3><div></div><form method="dialog"><button class="btn">Close</button></form>';
+      document.body.append(dialog);
+      dialog.addEventListener("close", () => dialog.remove(), {once:true});
+      dialog.showModal();
+      sessions(dialog.querySelector("div"), userId);
+    },
     views:{qrTags:viewTags, settings:viewSettings, profile:() =>
-      '<h2>Profile</h2><section class="card"><h3>Phone sessions</h3><div id="qr-own-sessions"></div></section>'},
+      '<h2>Profile</h2><section class="card"><h3>Phone sessions</h3><div id="qr-own-sessions"></div></section>' + window.LogentraAdmin.profile()},
     bind(view) {
       previewObserver?.disconnect();
       document.getElementById("qr-profile").hidden = window.Logbook.getState().me?.mode !== "user";
@@ -6552,16 +6920,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       }
       if (view === "profile") sessions(document.getElementById("qr-own-sessions"));
       if (view === "backup" && window.LogbookV4.can("settings.manage")) storage(document.getElementById("qr-storage"));
-      if (view === "users") document.querySelectorAll("[data-qr-user]").forEach(button => {
-        button.onclick = () => {
-          const dialog = document.createElement("dialog");
-          dialog.innerHTML = '<h3>Phone sessions</h3><div></div><form method="dialog"><button class="btn">Close</button></form>';
-          document.body.append(dialog);
-          dialog.addEventListener("close", () => dialog.remove(), {once:true});
-          dialog.showModal();
-          sessions(dialog.querySelector("div"), button.dataset.qrUser);
-        };
-      });
+
     }
   };
 })();

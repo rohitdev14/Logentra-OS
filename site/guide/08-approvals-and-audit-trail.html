@@ -67,6 +67,13 @@
 <li>On a document, read <strong>Comment thread</strong>.</li>
 <li>In <strong>Shift log</strong>, turn on <strong>Show revisions</strong> to check changes and void reasons, or open <strong>Shift log history</strong> to find past entries.</li>
 </ol>
+<h3 id="review-the-global-audit-log">Review the global audit log</h3>
+<ol>
+<li>Open <strong>Audit log</strong> in the <strong>Admin</strong> navigation with an account that has <code>audit.read</code>, such as an admin or supervisor. This permission grants access to the installation-wide audit log, including for accounts with a site or area assignment.</li>
+<li>Enter any combination of <strong>Actor</strong>, <strong>Action</strong>, <strong>Entity type</strong>, <strong>Entity ID</strong>, <strong>From date (UTC)</strong> and <strong>To date (UTC)</strong>. Select <strong>Apply filters</strong>.</li>
+<li>Review the matching rows and use <strong>Previous</strong> or <strong>Next</strong> to move through the results.</li>
+</ol>
+<p>The API endpoint <code>GET /api/audit</code> supports exact matches on <code>actor</code>, <code>action</code>, <code>entity_type</code> and <code>entity_id</code>. The <code>since</code> and <code>until</code> filters accept inclusive UTC dates in <code>YYYY-MM-DD</code> format. Use <code>page</code> and <code>page_size</code> for paged results or omit <code>page</code> to get the existing list response with <code>limit</code>.</p>
 <h2 id="what-happens-next">What happens next</h2>
 <p>The next route step appears for its assigned approver. An approved document locks. A rejected document cannot be resubmitted. <a href="07-records-and-punch-list.html#submit-and-review-a-record">Record approval</a> happens on the record page and needs <code>records.approve</code>.</p>
 <h2 id="common-mistakes">Common mistakes</h2>
@@ -77,7 +84,6 @@
 </ul>
 <h2 id="not-in-the-app-yet">Not in the app yet</h2>
 <ul>
-<li>The global audit log is available at <code>GET /api/audit</code> with <code>audit.read</code>. It has no screen.</li>
 <li>Site filters for approval routes use the API. The route editor has a document type filter.</li>
 <li><strong>Work order id</strong> accepts free text. Check the ID in <strong>Work orders</strong> before submitting.</li>
 <li>Approval uses in-app queues. There is no email or chat notification.</li>

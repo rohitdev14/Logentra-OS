@@ -19,12 +19,12 @@ SHOT.mkdir(exist_ok=True)
 pytestmark = pytest.mark.timeout(90) if False else pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
 
-def _start_server(db_path: Path, port: int):
+def _start_server(db_path: Path, port: int, **overrides):
     from logentra_server.app import create_app
     from logentra_server.config import Settings
 
     settings = Settings(database_url=f"sqlite:///{db_path}", attachments_dir=db_path.parent / "attachments",
-                        open_browser=False, host="127.0.0.1", port=port)
+                        open_browser=False, host="127.0.0.1", port=port, **overrides)
     app = create_app(settings)
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)
@@ -822,3 +822,172 @@ def test_ui_shift_log_sign_off_return_and_acknowledge(live_url):
         expect(page.get_by_label("Acknowledge within (minutes)")).to_have_value("30")
         page.screenshot(path=str(shots / "handover-escalation.png"), full_page=True)
         browser.close()
+
+
+def test_admin_screens(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    from sqlalchemy import create_engine
+
+    from logentra_server.models import AuditLog
+
+    db_path = tmp_path / "admin.db"
+    server = _start_server(
+        db_path, unused_tcp_port, auth_mode="users",
+        bootstrap_admin_username="admin", bootstrap_admin_password="adminpass1",
+    )
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            token = api.post("/api/auth/login", json={"username": "admin", "password": "adminpass1"}).json()["token"]
+            api.headers["Authorization"] = f"Bearer {token}"
+            site = api.post("/api/sites", json={
+                "name": "Northbrook Works", "areas": [{"name": "Pump House"}, {"name": "Utilities"}],
+            }).json()
+            assert api.post("/api/users", json={
+                "username": "supervisor", "role": "supervisor", "password": "supervisorpass1",
+            }).status_code == 201
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.on("dialog", lambda popup: popup.accept())
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+            def sign_in(username, password, *, temporary=False):
+                page.locator("#login-user").fill(username)
+                page.locator("#login-pass").fill(password)
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                if temporary:
+                    expect(page.locator("#required-password")).to_be_visible()
+                else:
+                    expect(page.locator("#login-gate")).to_be_hidden()
+
+            def change_password(old, new, *, temporary=False):
+                panel = page.locator("#required-password" if temporary else "#admin-profile")
+                panel.get_by_label("Temporary password" if temporary else "Current password").fill(old)
+                panel.get_by_label("New password", exact=True).fill(new)
+                panel.get_by_label("Confirm new password").fill(new)
+                panel.get_by_role("button", name="Change password").click()
+                expect(page.get_by_text("Password changed. Sign in again.")).to_be_visible()
+
+            page.goto(url)
+            sign_in("admin", "adminpass1")
+            page.get_by_role("button", name="Users & roles").click()
+            users = page.locator("#admin-users")
+            users.get_by_role("button", name="Add user").click()
+            editor = page.get_by_role("dialog", name="Add user")
+            editor.get_by_label("Username").fill("pump-tech")
+            editor.get_by_label("Display name").fill("Pump Technician")
+            editor.get_by_label("Password", exact=True).fill("original-pass1")
+            editor.get_by_label("Role", exact=True).select_option(label="viewer")
+            editor.get_by_label("Site", exact=True).select_option(site["id"])
+            editor.get_by_label("Area", exact=True).select_option(label="Pump House")
+            editor.get_by_role("button", name="Create user").click()
+
+            row = users.get_by_role("row").filter(has_text="pump-tech")
+            expect(row).to_contain_text("Northbrook Works")
+            expect(row).to_contain_text("Pump House")
+            expect(row.get_by_role("button", name="Delete", exact=True)).to_have_count(0)
+            row.get_by_role("button", name="Edit user").click()
+            editor = page.get_by_role("dialog", name="Edit user")
+            editor.get_by_label("Role", exact=True).select_option(label="technician")
+            editor.get_by_label("Area", exact=True).select_option(label="Utilities")
+            editor.get_by_label("Email").fill("pump-tech@example.test")
+            editor.get_by_label("Active", exact=True).uncheck()
+            editor.get_by_role("button", name="Save user").click()
+            expect(row).to_contain_text("technician")
+            expect(row).to_contain_text("Utilities")
+            expect(row).to_contain_text("Inactive")
+            row.get_by_role("button", name="Edit user").click()
+            editor.get_by_label("Active", exact=True).check()
+            editor.get_by_role("button", name="Save user").click()
+            expect(row.get_by_text("Active", exact=True)).to_be_visible()
+
+            users.get_by_role("button", name="Add role").click()
+            role_editor = page.get_by_role("dialog", name="Add role")
+            role_editor.get_by_label("Role name").fill("Rounds reader")
+            role_editor.get_by_label("readings.read", exact=True).check()
+            role_editor.get_by_role("button", name="Save role").click()
+            role_row = users.get_by_role("row").filter(has_text="Rounds reader")
+            role_row.get_by_role("button", name="Edit role").click()
+            role_editor = page.get_by_role("dialog", name="Edit role")
+            role_editor.get_by_label("Description").fill("Reviews pump readings")
+            role_editor.get_by_role("button", name="Save role").click()
+            expect(role_row).to_contain_text("Reviews pump readings")
+            role_row.get_by_role("button", name="Edit role").click()
+            role_editor.get_by_role("button", name="Delete role").click()
+            expect(role_row).to_have_count(0)
+
+            row.get_by_role("button", name="API keys").click()
+            keys = page.get_by_role("dialog", name="API keys for pump-tech")
+            keys.get_by_label("Key name").fill("Pump connector")
+            keys.get_by_role("button", name="Create key").click()
+            secret = page.get_by_role("dialog", name="New API key")
+            expect(secret.get_by_label("Secret")).not_to_have_value("")
+            secret.get_by_role("button", name="Close").click()
+            key_row = keys.get_by_role("row").filter(has_text="Pump connector")
+            key_row.get_by_role("button", name="Revoke key").click()
+            expect(key_row).to_contain_text("Revoked")
+            keys.get_by_label("Key name").fill("Personal key")
+            keys.get_by_role("button", name="Create key").click()
+            secret.get_by_role("button", name="Close").click()
+            expect(keys.get_by_text("Personal key")).to_be_visible()
+            keys.get_by_role("button", name="Close").click()
+
+            row.get_by_role("button", name="Reset password").click()
+            page.get_by_role("dialog", name="Reset password for pump-tech").get_by_role("button", name="Reset password").click()
+            secret = page.get_by_role("dialog", name="Temporary password")
+            expect(secret.get_by_label("Secret")).not_to_have_value("")
+            temporary_password = secret.get_by_label("Secret").input_value()
+            assert len(temporary_password) >= 8
+            secret.get_by_role("button", name="Close").click()
+            expect(secret).to_have_count(0)
+
+            page.locator("#logout-btn").click()
+            sign_in("pump-tech", temporary_password, temporary=True)
+            page.reload()
+            expect(page.locator("#required-password")).to_be_visible()
+            change_password(temporary_password, "changed-pass1", temporary=True)
+            sign_in("pump-tech", "changed-pass1")
+            expect(page.get_by_role("button", name="Users & roles")).to_have_count(0)
+            expect(page.get_by_role("button", name="Audit log")).to_have_count(0)
+            page.get_by_role("button", name="Profile", exact=True).click()
+            profile = page.locator("#admin-profile")
+            expect(profile.get_by_role("button", name="Create key")).to_have_count(0)
+            personal = profile.get_by_role("row").filter(has_text="Personal key")
+            personal.get_by_role("button", name="Revoke key").click()
+            expect(personal).to_contain_text("Revoked")
+            change_password("changed-pass1", "profile-pass1")
+
+            engine = create_engine(f"sqlite:///{db_path}")
+            with engine.begin() as connection:
+                connection.execute(AuditLog.__table__.insert(), [
+                    {"id": f"test-audit-{index}", "ts": "2025-03-01T09:00:00Z", "actor": "admin",
+                     "action": "update", "entity_type": "user", "entity_id": "test-audit-user"}
+                    for index in range(21)
+                ])
+            engine.dispose()
+            sign_in("supervisor", "supervisorpass1")
+            expect(page.get_by_role("button", name="Users & roles")).to_have_count(0)
+            page.get_by_role("button", name="Audit log").click()
+            audit = page.locator("#admin-audit")
+            audit.get_by_label("Actor", exact=True).fill("admin")
+            audit.get_by_label("Action", exact=True).fill("update")
+            audit.get_by_label("Entity type").fill("user")
+            audit.get_by_label("Entity ID").fill("test-audit-user")
+            audit.get_by_label("From date (UTC)").fill("2025-03-01")
+            audit.get_by_label("To date (UTC)").fill("2025-03-01")
+            audit.get_by_role("button", name="Apply filters").click()
+            expect(audit.get_by_text("Page 1 of 2")).to_be_visible()
+            audit.get_by_role("button", name="Next").click()
+            expect(audit.get_by_text("Page 2 of 2")).to_be_visible()
+            expect(audit.get_by_role("cell", name="test-audit-user", exact=True)).to_have_count(1)
+            assert not errors
+    finally:
+        server.should_exit = True
