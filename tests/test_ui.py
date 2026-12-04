@@ -995,3 +995,115 @@ def test_admin_screens(tmp_path, unused_tcp_port):
             assert not errors
     finally:
         server.should_exit = True
+
+
+def test_integrations_areas_and_equipment_location(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(
+        tmp_path / "admin-integrations.db", unused_tcp_port, auth_mode="users",
+        bootstrap_admin_username="admin", bootstrap_admin_password="adminpass1",
+        webhook_private_destinations=True,
+    )
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            token = api.post("/api/auth/login", json={"username": "admin", "password": "adminpass1"}).json()["token"]
+            api.headers["Authorization"] = f"Bearer {token}"
+            assert api.post("/api/sites", json={"name": "Northbrook Works", "timezone": "UTC"}).status_code == 201
+            assert api.post("/api/equipment", json={"tag": "P-101", "values": {"fld_tag": "P-101"}}).status_code == 201
+            for role in ("technician", "supervisor"):
+                assert api.post("/api/users", json={"username": role, "role": role, "password": "northbrook-pass"}).status_code == 201
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.on("dialog", lambda popup: popup.accept())
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+            def sign_in(username, password="northbrook-pass"):
+                page.locator("#login-user").fill(username)
+                page.locator("#login-pass").fill(password)
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                expect(page.locator("#login-gate")).to_be_hidden()
+
+            page.goto(url)
+            sign_in("supervisor")
+            page.get_by_role("button", name="Integrations").click()
+            integrations = page.locator("#admin-integrations")
+            expect(integrations.get_by_text("Delivery worker:", exact=False)).to_be_visible()
+            integrations.get_by_role("button", name="Add webhook").click()
+            editor = page.get_by_role("dialog", name="Add webhook")
+            webhook_url = "http://127.0.0.1:9/northbrook-events"
+            editor.get_by_label("Destination URL").fill(webhook_url)
+            editor.get_by_label("record.approved", exact=True).check()
+            editor.get_by_label("Generate a signing secret").check()
+            editor.get_by_role("button", name="Create webhook").click()
+            secret = page.get_by_role("dialog", name="Webhook signing secret")
+            expect(secret.get_by_label("Secret")).not_to_have_value("")
+            secret.get_by_role("button", name="Close").click()
+            expect(secret).to_have_count(0)
+            row = integrations.get_by_role("row").filter(has_text=webhook_url)
+            expect(row).to_contain_text("record.approved")
+            row.get_by_role("button", name="Edit webhook").click()
+            editor = page.get_by_role("dialog", name="Edit webhook")
+            expect(editor.get_by_label("New signing secret (optional)")).to_have_value("")
+            editor.get_by_label("Enabled", exact=True).uncheck()
+            editor.get_by_role("button", name="Save webhook").click()
+            expect(row).to_contain_text("Disabled")
+
+            page.locator("#logout-btn").click()
+            sign_in("admin", "adminpass1")
+            page.get_by_role("button", name="Settings", exact=True).first.click()
+            areas = page.locator("[data-area-editor]")
+            areas.get_by_role("button", name="Add area").click()
+            editor = page.get_by_role("dialog", name="Add area")
+            editor.get_by_label("Area name").fill("Pump Bay")
+            editor.get_by_role("button", name="Create area").click()
+            areas.get_by_role("row").filter(has_text="Pump Bay").get_by_role("button", name="Edit area").click()
+            editor = page.get_by_role("dialog", name="Edit area")
+            editor.get_by_label("Area name").fill("Pump House")
+            editor.get_by_role("button", name="Save area").click()
+            expect(areas.get_by_text("Pump House", exact=True)).to_be_visible()
+            areas.get_by_role("button", name="Add area").click()
+            editor = page.get_by_role("dialog", name="Add area")
+            editor.get_by_label("Area name").fill("Temporary Bay")
+            editor.get_by_role("button", name="Create area").click()
+            unused = areas.get_by_role("row").filter(has_text="Temporary Bay")
+            unused.get_by_role("button", name="Delete area").click()
+            expect(unused).to_have_count(0)
+
+            page.get_by_role("button", name="Equipment", exact=True).click()
+            row = page.locator("#eq-grid tbody tr").first
+            row.get_by_role("button", name="Edit location").click()
+            editor = page.get_by_role("dialog", name="Edit equipment location")
+            editor.get_by_label("Site", exact=True).select_option(label="Northbrook Works")
+            editor.get_by_label("Area", exact=True).select_option(label="Pump House")
+            editor.get_by_role("button", name="Save location").click()
+            expect(editor).to_have_count(0)
+            expect(row).to_contain_text("Northbrook Works")
+            expect(row).to_contain_text("Pump House")
+            page.reload()
+            page.get_by_role("button", name="Equipment", exact=True).click()
+            expect(row).to_contain_text("Pump House")
+            row.get_by_role("button", name="Edit location").click()
+            editor.get_by_label("Site", exact=True).select_option(label="All sites")
+            expect(editor.get_by_label("Area", exact=True)).to_be_disabled()
+            editor.get_by_role("button", name="Save location").click()
+            expect(editor).to_have_count(0)
+            expect(row).not_to_contain_text("Pump House")
+
+            page.locator("#logout-btn").click()
+            sign_in("technician")
+            expect(page.get_by_role("button", name="Integrations")).to_have_count(0)
+            expect(page.get_by_role("button", name="Settings", exact=True)).to_have_count(0)
+            page.get_by_role("button", name="Equipment", exact=True).click()
+            expect(page.get_by_role("button", name="Edit location")).to_have_count(0)
+            assert not errors
+    finally:
+        server.should_exit = True

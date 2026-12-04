@@ -1243,6 +1243,7 @@ body.login-open .app { display: none; }
         <button type="button" data-view="rosters" data-need-perm="shifts.manage"><span class="icon" aria-hidden="true">▦</span><span class="lbl">Shifts &amp; rosters</span></button>
         <button type="button" data-view="backup"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span class="lbl">Backup</span></button>
         <button type="button" data-view="audit" data-need-perm="audit.read"><span class="lbl">Audit log</span></button>
+        <button type="button" data-view="integrations" data-need-perm="webhooks.manage"><span class="lbl">Integrations</span></button>
         <div id="module-nav-admin" style="display:contents"></div>
       </nav>
       <div class="sidebar-foot">
@@ -1271,7 +1272,7 @@ body.login-open .app { display: none; }
             <svg class="icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           </button>
           <button type="button" data-act="goto" data-view="profile" id="qr-profile" class="btn btn-sm" hidden>Profile</button>
-          <button type="button" data-act="goto" data-view="settings" data-need-perm="settings.manage" class="btn btn-sm">Settings</button>
+          <button type="button" data-act="goto" data-view="settings" data-need-any="settings.manage users.manage" class="btn btn-sm">Settings</button>
           <button type="button" id="logout-btn" class="btn btn-sm" hidden>Sign out</button>
         </div>
       </header>
@@ -1821,9 +1822,19 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     createApiKey: (uid, body) => req("POST", "/users/" + encodeURIComponent(uid) + "/api-keys", body || {}),
     listApiKeys: (uid) => req("GET", "/users/" + encodeURIComponent(uid) + "/api-keys"),
     revokeApiKey: (uid, kid) => req("DELETE", "/users/" + encodeURIComponent(uid) + "/api-keys/" + encodeURIComponent(kid)),
+    listWebhooks: (params) => req("GET", "/webhooks" + qs(params)),
+    createWebhook: (body) => req("POST", "/webhooks", body),
+    patchWebhook: (id, body) => req("PATCH", "/webhooks/" + encodeURIComponent(id), body),
+    deleteWebhook: (id) => req("DELETE", "/webhooks/" + encodeURIComponent(id)),
+    listDeliveries: (params) => req("GET", "/webhooks/deliveries" + qs(params)),
+    replayDelivery: (id, reason) => req("POST", "/webhooks/deliveries/" + encodeURIComponent(id) + "/replay", { reason }),
+    integrationHealth: () => req("GET", "/integrations/health"),
     listSites: () => req("GET", "/sites"),
     createSite: (body) => req("POST", "/sites", body),
     updateSite: (id, body) => req("PATCH", "/sites/" + encodeURIComponent(id), body),
+    createArea: (site, body) => req("POST", "/sites/" + encodeURIComponent(site) + "/areas", body),
+    patchArea: (site, id, body) => req("PATCH", "/sites/" + encodeURIComponent(site) + "/areas/" + encodeURIComponent(id), body),
+    deleteArea: (site, id) => req("DELETE", "/sites/" + encodeURIComponent(site) + "/areas/" + encodeURIComponent(id)),
     getRecord: (id) => req("GET", "/records/" + encodeURIComponent(id)),
     submitRecord: (id, body) => req("POST", "/records/" + encodeURIComponent(id) + "/submit", body),
     approveRecord: (id, body) => req("POST", "/records/" + encodeURIComponent(id) + "/approve", body),
@@ -3013,6 +3024,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       trends: viewTrends, import: viewImport, backup: viewBackup
     };
     if (v4 && v4.views) Object.assign(views, v4.views);
+    if (window.LogentraAdmin) views.integrations = window.LogentraAdmin.viewIntegrations;
     Object.assign(views, window.LogentraQR?.views || {}, window.LogentraShifts?.views || {});
     window.LogentraModules.mount(state.modules, views, renderSoon);
     const groupMap = { handoverDetail: "handover", shiftHistory: "shiftLog", qrTags: "equipment", recordEdit: "records", woDetail: "workorders", woNew: "workorders", woRules: "workorders", approvalDetail: "approvals" };
@@ -3031,6 +3043,11 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     bindView();
     if (v4) {
       v4.applyChrome();
+      const integrations = document.querySelector('nav [data-view="integrations"]');
+      if (integrations && (state.me?.site_id || state.me?.area_id)) {
+        integrations.hidden = true;
+        integrations.style.display = "none";
+      }
       v4.bindFilters();
     }
     window.LogentraQR?.bind(ui.view);
@@ -3109,11 +3126,13 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       return state.equipmentFields.some((f) => String(eqVal(e, f.key)).toLowerCase().includes(q));
     });
     const cats = categories();
+    const canAssign = window.LogbookAPI && window.LogbookV4.can("equipment.write") &&
+      !state.me?.site_id && !state.me?.area_id;
     return `
       <div class="row spread">
         <div>
           <h2>Equipment</h2>
-          <p class="page-lead">A simple table you can extend. Add columns for whatever your industry records — serial number, area, customer, anything — and type directly in the grid.</p>
+          <p class="page-lead">A simple table you can extend. Add columns for whatever your industry records — serial number, service, customer, anything — and type directly in the grid.</p>
         </div>
       </div>
       <div class="card">
@@ -3135,7 +3154,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         <div class="table-wrap" style="max-height:62vh">
           <table class="sheet" id="eq-grid">
             <thead><tr><th class="rowhead">#</th>${state.equipmentFields.map((f) =>
-              "<th>" + esc(f.label) + "</th>").join("")}<th class="no-print">Actions</th></tr></thead>
+              "<th>" + esc(f.label) + "</th>").join("")}<th>Site</th><th>Area</th><th class="no-print">Actions</th></tr></thead>
             <tbody>
               ${rows.length ? rows.map((e, i) => {
                 const cells = state.equipmentFields.map((f) => {
@@ -3149,9 +3168,11 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
                   return '<td><input type="' + typ + '" value="' + val + '" data-eq="' + e.id + '" data-fld="' + f.id + '"' + catsList + (f.type === "number" ? ' step="any"' : "") + "></td>";
                 }).join("");
                 return "<tr><td class='rowhead'>" + (i + 1) + "</td>" + cells +
+                  `<td data-equipment-site="${esc(e.site_id)}">—</td><td data-equipment-area="${esc(e.area_id)}">—</td>` +
                   "<td class='no-print'><button class='btn btn-sm' data-act='params-edit' data-id='" + e.id + "'>Logs params</button> " +
+                  (canAssign ? `<button class="btn btn-sm" data-act="eq-location" data-id="${esc(e.id)}">Edit location</button> ` : "") +
                   "<button class='btn btn-sm btn-danger' data-act='eq-del' data-id='" + e.id + "'>Delete</button></td></tr>";
-              }).join("") : '<tr><td class="rowhead"></td><td colspan="' + (state.equipmentFields.length + 1) + '"><p class="empty">No rows. Add one, import a table, or load the fictional demo.</p></td></tr>'}
+              }).join("") : '<tr><td class="rowhead"></td><td colspan="' + (state.equipmentFields.length + 3) + '"><p class="empty">No rows. Add one, import a table, or load the fictional demo.</p></td></tr>'}
             </tbody>
           </table>
         </div>
@@ -4186,7 +4207,27 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   }
 
   /* ---------- bind + events ---------- */
+  async function loadEquipmentLocations(grid) {
+    try {
+      const sites = await window.LogbookAPI.listSites();
+      if (!grid.isConnected) return;
+      const siteNames = new Map(sites.map(site => [site.id, site.name]));
+      const areaNames = new Map(sites.flatMap(site => site.areas.map(area => [area.id, area.name])));
+      grid.querySelectorAll("[data-equipment-site]").forEach(cell => {
+        cell.textContent = siteNames.get(cell.dataset.equipmentSite) || "—";
+      });
+      grid.querySelectorAll("[data-equipment-area]").forEach(cell => {
+        cell.textContent = areaNames.get(cell.dataset.equipmentArea) || "—";
+      });
+    } catch (error) {
+      if (grid.isConnected) toast("Could not load equipment locations. " + error.message);
+    }
+  }
+
   function bindView() {
+    if (ui.view === "equipment" && window.LogbookAPI && window.LogbookV4.can("equipment.read")) {
+      loadEquipmentLocations(document.getElementById("eq-grid"));
+    }
     if (ui.view === "recordEdit") {
       const audit = document.getElementById("record-audit");
       const record = state.records.find(row => row.id === ui.recordId);
@@ -4285,6 +4326,21 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       persist(); render();
       const inputs = document.querySelectorAll("#eq-grid tbody tr:last-child input");
       if (inputs[0]) inputs[0].focus();
+      return;
+    }
+    if (act === "eq-location") {
+      const equipment = eqById(btn.dataset.id);
+      if (!equipment || !window.LogbookV4.can("equipment.write") || state.me?.site_id || state.me?.area_id) return;
+      const current = state;
+      btn.disabled = true;
+      window.LogentraAdmin.editEquipmentLocation(equipment, async location => {
+        if (state !== current || !state.equipment.includes(equipment)) throw new Error("Equipment has changed. Reopen the editor.");
+        Object.assign(equipment, location);
+        const indexed = state.equipmentIndex?.find(row => row.id === equipment.id);
+        if (indexed) Object.assign(indexed, location);
+        await persist();
+        if (ui.view === "equipment") render();
+      }).catch(error => toast(error.message)).finally(() => { btn.disabled = false; });
       return;
     }
     if (act === "eq-del") {
@@ -5098,8 +5154,212 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     });
   }
 
+  function bindAreas(host, site, refresh) {
+    host.innerHTML = `<h3>Areas</h3><button type="button" class="btn" data-add-area>Add area</button>
+      <p class="form-error" role="alert" hidden></p>` +
+      table(["Area", "Code", "Actions"], site.areas.map(area => [
+        esc(area.name), esc(area.code), button("edit-area", area.id, "Edit area") + " " +
+          button("delete-area", area.id, "Delete area"),
+      ]), "No areas for this site.");
+    function edit(area) {
+      const panel = dialog(area ? "Edit area" : "Add area", form(
+        input("name", "Area name", "text", area?.name, "required") +
+        input("code", "Area code", "text", area?.code), area ? "Save area" : "Create area"));
+      bindForm(panel.querySelector("form"), async data => {
+        if (area) await api.patchArea(site.id, area.id, data);
+        else await api.createArea(site.id, data);
+        panel.close();
+        await refresh();
+      });
+    }
+    host.querySelector("[data-add-area]").onclick = () => edit();
+    const areas = new Map(site.areas.map(area => [area.id, area]));
+    host.querySelectorAll("[data-edit-area]").forEach(control => {
+      control.onclick = () => edit(areas.get(control.dataset.editArea));
+    });
+    host.querySelectorAll("[data-delete-area]").forEach(remove => {
+      const area = areas.get(remove.dataset.deleteArea);
+      remove.onclick = async () => {
+        if (!confirmAction(`Delete the area ${area.name}?`)) return;
+        remove.disabled = true;
+        try {
+          await api.deleteArea(site.id, area.id);
+          await refresh();
+        } catch (error) {
+          report(host.querySelector(".form-error"), error.message);
+          remove.disabled = false;
+        }
+      };
+    });
+  }
+
+  async function editEquipmentLocation(equipment, save) {
+    const sites = await api.listSites();
+    const panel = dialog("Edit equipment location", form(locationFields(sites, equipment), "Save location"));
+    const editor = panel.querySelector("form");
+    bindLocation(editor, sites, "All areas");
+    bindForm(editor, async ({site_id, area_id}) => {
+      await save({ site_id: site_id || null, area_id: area_id || null });
+      panel.close();
+    });
+  }
+
+  function editWebhook(hook, catalogue, refresh) {
+    const selected = hook?.events ?? ["out_of_range"];
+    const fields = input("url", "Destination URL", "url", hook?.url, "required") +
+      `<fieldset class="admin-permissions"><legend>Events</legend>${catalogue.map(event =>
+        label(event === "*" ? "All events (*)" : event,
+          `<input type="checkbox" name="events" value="${esc(event)}" ${selected.includes(event) ? "checked" : ""}>`)
+      ).join("")}</fieldset>` +
+      label("Enabled", `<input type="checkbox" name="enabled" ${!hook || hook.enabled ? "checked" : ""}>`) +
+      input("secret", hook?.has_secret ? "New signing secret (optional)" : "Signing secret (optional)", "password", "",
+        'autocomplete="new-password"') +
+      label("Generate a signing secret", '<input type="checkbox" name="generate_secret">') +
+      (hook?.has_secret ? "<p>A signing secret is set. Leave both secret controls empty to keep it.</p>" : "");
+    const panel = dialog(hook ? "Edit webhook" : "Add webhook", form(fields, hook ? "Save webhook" : "Create webhook"));
+    const editor = panel.querySelector("form");
+    bindForm(editor, async ({url, enabled, secret, generate_secret}) => {
+      const data = { enabled: Boolean(enabled), events: new FormData(editor).getAll("events") };
+      if (!hook || url !== hook.url) data.url = url;
+      if (secret) data.secret = secret;
+      if (generate_secret) data.generate_secret = true;
+      const saved = await (hook ? api.patchWebhook(hook.id, data) : api.createWebhook(data));
+      panel.close();
+      if (saved.secret) await secretDialog("Webhook signing secret", saved.secret);
+      await refresh();
+    });
+  }
+
+  function replayDelivery(delivery, refresh) {
+    const panel = dialog("Replay delivery", form(input("reason", "Reason", "text", "", 'required maxlength="500"'),
+      "Queue replay"));
+    bindForm(panel.querySelector("form"), async ({reason}) => {
+      if (!reason.trim()) throw new Error("Enter a reason for replay.");
+      await api.replayDelivery(delivery.id, reason.trim());
+      panel.close();
+      global.Logbook._toast("Delivery queued for replay.");
+      await refresh();
+    });
+  }
+
+  function viewIntegrations() {
+    const me = global.Logbook.getState().me;
+    if (!global.LogbookV4.can("webhooks.manage") || me?.site_id || me?.area_id) {
+      return '<h2>Integrations</h2><p>Integrations requires installation-wide webhooks access.</p>';
+    }
+    return mount("admin-integrations", `<h2>Integrations</h2>
+      <section class="card"><h3>Webhooks</h3><button type="button" class="btn" data-add-webhook disabled>Add webhook</button>
+        <p data-hook-error class="form-error" role="alert" hidden></p><div data-hook-list></div></section>
+      <section class="card"><h3>Deliveries and health</h3><div data-health role="status">Loading integration health…</div>
+        ${filters(input("webhook_id", "Webhook ID") + select("state", "Delivery state",
+          ["pending", "sending", "delivered", "dead", "historical"].map(state => ({ id: state, name: state })), "", "Any state"))}
+        <div data-deliveries></div></section>`, bindIntegrations);
+  }
+
+  function bindIntegrations(root) {
+    const hooks = root.querySelector("[data-hook-list]");
+    const hookError = root.querySelector("[data-hook-error]");
+    const add = root.querySelector("[data-add-webhook]");
+    const health = root.querySelector("[data-health]");
+    const editor = root.querySelector("form");
+    const deliveries = root.querySelector("[data-deliveries]");
+    const deliveryError = editor.querySelector(".form-error");
+    let hooksPage = 1;
+    let deliveryPage = 1;
+    let hookRequest = 0;
+    let deliveryRequest = 0;
+    let healthRequest = 0;
+    let deliveryFilters = {};
+    async function loadHealth() {
+      const request = ++healthRequest;
+      try {
+        const result = await api.integrationHealth();
+        if (request !== healthRequest) return;
+        const mqtt = !result.mqtt_enabled ? "Disabled" : result.mqtt_connected ? "Connected" : "Disconnected";
+        const counts = Object.entries(result.deliveries).map(([state, count]) => `${state}: ${count}`).join(", ");
+        health.innerHTML = `<p>MQTT: ${mqtt} · Delivery worker: ${result.delivery_worker ? "Running" : "Stopped"}</p>
+          <p>${esc(counts || "No deliveries recorded.")}</p>`;
+      } catch (error) {
+        if (request === healthRequest) health.textContent = error.message;
+      }
+    }
+    async function loadHooks(page = hooksPage) {
+      const request = ++hookRequest;
+      report(hookError, "");
+      try {
+        const result = await api.listWebhooks({page, page_size: 20});
+        if (request !== hookRequest) return;
+        if (page > result.pages && page > 1) return loadHooks(Math.max(1, result.pages));
+        hooksPage = result.page;
+        add.disabled = false;
+        add.onclick = () => editWebhook(null, result.event_catalogue, refresh);
+        hooks.innerHTML = table(["URL", "Events", "Status", "Created (UTC)", "Actions"], result.items.map(hook => [
+          esc(hook.url), esc(hook.events.join(", ")), hook.enabled ? "Enabled" : "Disabled", esc(hook.created_at),
+          button("edit-hook", hook.id, "Edit webhook") + " " + button("hook-deliveries", hook.id, "View deliveries") + " " +
+          button("remove-hook", hook.id, "Delete webhook"),
+        ]), "No webhooks.") + `<div class="pager">${pager("admin-hooks-page", result)}</div>`;
+        for (const control of hooks.querySelectorAll("[data-edit-hook], [data-remove-hook], [data-hook-deliveries]")) {
+          const hookId = control.dataset.editHook || control.dataset.removeHook || control.dataset.hookDeliveries;
+          const hook = result.items.find(item => item.id === hookId);
+          control.onclick = async () => {
+            if (control.dataset.editHook) {
+              editWebhook(hook, result.event_catalogue, refresh);
+            } else if (control.dataset.hookDeliveries) {
+              editor.elements.webhook_id.value = hookId;
+              deliveryFilters = entries(editor);
+              await loadDeliveries(1);
+              editor.scrollIntoView({block: "nearest"});
+            } else if (confirmAction("Delete this webhook?")) {
+              control.disabled = true;
+              try {
+                await api.deleteWebhook(hookId);
+                await refresh();
+              } catch (error) {
+                report(hookError, error.message);
+                control.disabled = false;
+              }
+            }
+          };
+        }
+        bindPages(hooks, "admin-hooks-page", loadHooks);
+      } catch (error) {
+        if (request === hookRequest) report(hookError, error.message);
+      }
+    }
+    async function loadDeliveries(page = deliveryPage) {
+      const request = ++deliveryRequest;
+      report(deliveryError, "");
+      try {
+        const result = await api.listDeliveries({...deliveryFilters, page, page_size: 20});
+        if (request !== deliveryRequest) return;
+        if (page > result.pages && page > 1) return loadDeliveries(Math.max(1, result.pages));
+        deliveryPage = result.page;
+        deliveries.innerHTML = table(["Time (UTC)", "Webhook ID", "Event", "State", "Attempts", "Replays", "Result", ""],
+          result.items.map(delivery => [
+            ...[delivery.created_at, delivery.webhook_id || "Deleted", delivery.event, delivery.state,
+              delivery.attempts, delivery.replays, [delivery.status_code, delivery.error].filter(Boolean).join(" · ")].map(esc),
+            delivery.can_replay ? button("replay", delivery.id, "Replay") : "",
+          ]), "No deliveries match these filters.") + `<div class="pager">${pager("admin-deliveries-page", result)}</div>`;
+        deliveries.querySelectorAll("[data-replay]").forEach(control => {
+          control.onclick = () => replayDelivery(result.items.find(row => row.id === control.dataset.replay), refresh);
+        });
+        bindPages(deliveries, "admin-deliveries-page", loadDeliveries);
+      } catch (error) {
+        if (request === deliveryRequest) report(deliveryError, error.message);
+      }
+    }
+    function refresh() {
+      return Promise.all([loadHooks(), loadDeliveries(), loadHealth()]);
+    }
+    bindForm(editor, () => {
+      deliveryFilters = entries(editor);
+      return loadDeliveries(1);
+    });
+    refresh();
+  }
+
   global.LogentraAdmin = { table, pager, form, filters, locationFields, bindLocation, secretDialog, confirmAction,
-    viewUsers, viewAudit, profile, requirePasswordChange };
+    viewUsers, viewAudit, viewIntegrations, bindAreas, editEquipmentLocation, profile, requirePasswordChange };
 })(window);
 
 /* v0.4 screens: login gate, work orders, users/roles, permission-aware chrome. */
@@ -6691,13 +6951,14 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   }
 
   function viewSettings() {
+    const me = window.Logbook.getState().me;
     return `<h2>Settings</h2><section class="card"><h3>QR server address</h3>
       <form id="qr-url-form"><label class="fld"><span>Public server URL</span>
       <input type="url" name="publicUrl" placeholder="http://logbook.plant.local" maxlength="500"></label>
       <p>Use a hostname that phones on your network can reach.</p>
       <p id="qr-url-warning" hidden>Changing this address can prevent previously printed labels from opening.</p>
       <p id="qr-settings-feedback" role="status"></p><button class="btn btn-primary" disabled>Save address</button></form></section>
-      ${window.LogbookV4.can("users.manage") ? '<section class="card"><h3>Sites</h3><div id="site-settings"></div></section>' : ""}`;
+      ${window.LogbookV4.can("users.manage") && !me?.site_id && !me?.area_id ? '<section class="card"><h3>Sites</h3><div id="site-settings"></div></section>' : ""}`;
   }
 
   async function bindSettings(form) {
@@ -6721,11 +6982,12 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   }
 
   async function bindSites(host, selectedId) {
+    const request = host.siteRequest = (host.siteRequest || 0) + 1;
     try {
       const sites = await api.listSites();
-      if (!host.isConnected) return;
+      if (!host.isConnected || host.siteRequest !== request) return;
       const site = selectedId === undefined ? sites[0] : sites.find(row => row.id === selectedId);
-      host.innerHTML = `<label class="fld"><span>Site</span><select id="settings-site">
+      host.innerHTML = `<label class="fld"><span>Site</span><select id="settings-site" aria-label="Site">
         <option value="">New site</option>${sites.map(row =>
           `<option value="${esc(row.id)}" ${row === site ? "selected" : ""}>${esc(row.name)}</option>`).join("")}
         </select></label>
@@ -6734,8 +6996,14 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
           <label class="fld"><span>IANA timezone</span><input name="timezone" value="${esc(site?.timezone)}" placeholder="Asia/Singapore"></label>
           <div class="row"><button class="btn btn-primary">${site ? "Save site" : "Create site"}</button></div>
           <p role="status"></p>
-        </form>`;
-      host.querySelector("select").onchange = event => bindSites(host, event.target.value);
+        </form>${site ? '<section data-area-editor></section>' : ""}`;
+      host.querySelector("select").onchange = event => {
+        window.Logbook._ui.siteSettingsId = event.target.value;
+        bindSites(host, event.target.value);
+      };
+      if (site) window.LogentraAdmin.bindAreas(host.querySelector("[data-area-editor]"), site, () => {
+        if (host.siteRequest === request) return bindSites(host, site.id);
+      });
       const form = host.querySelector("form");
       form.onsubmit = async event => {
         event.preventDefault();
@@ -6763,7 +7031,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         } catch (error) { status.textContent = error.message; }
         finally { button.disabled = false; }
       };
-    } catch (error) { host.textContent = error.message; }
+    } catch (error) { if (host.siteRequest === request) host.textContent = error.message; }
   }
 
   async function sessions(host, user) {

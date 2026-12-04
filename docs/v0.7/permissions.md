@@ -145,6 +145,8 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | DELETE | `/api/sites/{sid}` | object | `site.manage`, `users.manage`, unscoped |
 | PATCH | `/api/sites/{sid}` | object | `site.manage`, `users.manage`, unscoped |
 | POST | `/api/sites/{sid}/areas` | object | `site.manage`, `users.manage`, unscoped |
+| DELETE | `/api/sites/{sid}/areas/{aid}` | object | `site.manage`, `users.manage`, unscoped |
+| PATCH | `/api/sites/{sid}/areas/{aid}` | object | `site.manage`, `users.manage`, unscoped |
 | GET | `/api/storage` | authenticated | `settings.manage`, unscoped |
 | PUT | `/api/sync` | authenticated | scoped, permissions depend on the catalog sections submitted |
 | GET | `/api/templates` | authenticated | `templates.read`, scoped |
@@ -166,6 +168,8 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | GET | `/api/webhooks/deliveries` | authenticated | `webhooks.manage`, unscoped |
 | POST | `/api/webhooks/deliveries/{delivery_id}/replay` | authenticated | `webhooks.manage`, unscoped |
 | DELETE | `/api/webhooks/{wid}` | authenticated | `webhooks.manage`, unscoped |
+| GET | `/api/webhooks/{wid}` | authenticated | `webhooks.manage`, unscoped |
+| PATCH | `/api/webhooks/{wid}` | authenticated | `webhooks.manage`, unscoped |
 | GET | `/api/work-order-rules` | authenticated | `workorders.read`, unscoped |
 | POST | `/api/work-order-rules` | authenticated | `workorders.assign`, unscoped |
 | DELETE | `/api/work-order-rules/{rid}` | authenticated | `workorders.assign`, unscoped |

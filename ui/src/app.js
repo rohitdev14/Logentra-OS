@@ -1088,6 +1088,7 @@
       trends: viewTrends, import: viewImport, backup: viewBackup
     };
     if (v4 && v4.views) Object.assign(views, v4.views);
+    if (window.LogentraAdmin) views.integrations = window.LogentraAdmin.viewIntegrations;
     Object.assign(views, window.LogentraQR?.views || {}, window.LogentraShifts?.views || {});
     window.LogentraModules.mount(state.modules, views, renderSoon);
     const groupMap = { handoverDetail: "handover", shiftHistory: "shiftLog", qrTags: "equipment", recordEdit: "records", woDetail: "workorders", woNew: "workorders", woRules: "workorders", approvalDetail: "approvals" };
@@ -1106,6 +1107,11 @@
     bindView();
     if (v4) {
       v4.applyChrome();
+      const integrations = document.querySelector('nav [data-view="integrations"]');
+      if (integrations && (state.me?.site_id || state.me?.area_id)) {
+        integrations.hidden = true;
+        integrations.style.display = "none";
+      }
       v4.bindFilters();
     }
     window.LogentraQR?.bind(ui.view);
@@ -1184,11 +1190,13 @@
       return state.equipmentFields.some((f) => String(eqVal(e, f.key)).toLowerCase().includes(q));
     });
     const cats = categories();
+    const canAssign = window.LogbookAPI && window.LogbookV4.can("equipment.write") &&
+      !state.me?.site_id && !state.me?.area_id;
     return `
       <div class="row spread">
         <div>
           <h2>Equipment</h2>
-          <p class="page-lead">A simple table you can extend. Add columns for whatever your industry records — serial number, area, customer, anything — and type directly in the grid.</p>
+          <p class="page-lead">A simple table you can extend. Add columns for whatever your industry records — serial number, service, customer, anything — and type directly in the grid.</p>
         </div>
       </div>
       <div class="card">
@@ -1210,7 +1218,7 @@
         <div class="table-wrap" style="max-height:62vh">
           <table class="sheet" id="eq-grid">
             <thead><tr><th class="rowhead">#</th>${state.equipmentFields.map((f) =>
-              "<th>" + esc(f.label) + "</th>").join("")}<th class="no-print">Actions</th></tr></thead>
+              "<th>" + esc(f.label) + "</th>").join("")}<th>Site</th><th>Area</th><th class="no-print">Actions</th></tr></thead>
             <tbody>
               ${rows.length ? rows.map((e, i) => {
                 const cells = state.equipmentFields.map((f) => {
@@ -1224,9 +1232,11 @@
                   return '<td><input type="' + typ + '" value="' + val + '" data-eq="' + e.id + '" data-fld="' + f.id + '"' + catsList + (f.type === "number" ? ' step="any"' : "") + "></td>";
                 }).join("");
                 return "<tr><td class='rowhead'>" + (i + 1) + "</td>" + cells +
+                  `<td data-equipment-site="${esc(e.site_id)}">—</td><td data-equipment-area="${esc(e.area_id)}">—</td>` +
                   "<td class='no-print'><button class='btn btn-sm' data-act='params-edit' data-id='" + e.id + "'>Logs params</button> " +
+                  (canAssign ? `<button class="btn btn-sm" data-act="eq-location" data-id="${esc(e.id)}">Edit location</button> ` : "") +
                   "<button class='btn btn-sm btn-danger' data-act='eq-del' data-id='" + e.id + "'>Delete</button></td></tr>";
-              }).join("") : '<tr><td class="rowhead"></td><td colspan="' + (state.equipmentFields.length + 1) + '"><p class="empty">No rows. Add one, import a table, or load the fictional demo.</p></td></tr>'}
+              }).join("") : '<tr><td class="rowhead"></td><td colspan="' + (state.equipmentFields.length + 3) + '"><p class="empty">No rows. Add one, import a table, or load the fictional demo.</p></td></tr>'}
             </tbody>
           </table>
         </div>
@@ -2261,7 +2271,27 @@
   }
 
   /* ---------- bind + events ---------- */
+  async function loadEquipmentLocations(grid) {
+    try {
+      const sites = await window.LogbookAPI.listSites();
+      if (!grid.isConnected) return;
+      const siteNames = new Map(sites.map(site => [site.id, site.name]));
+      const areaNames = new Map(sites.flatMap(site => site.areas.map(area => [area.id, area.name])));
+      grid.querySelectorAll("[data-equipment-site]").forEach(cell => {
+        cell.textContent = siteNames.get(cell.dataset.equipmentSite) || "—";
+      });
+      grid.querySelectorAll("[data-equipment-area]").forEach(cell => {
+        cell.textContent = areaNames.get(cell.dataset.equipmentArea) || "—";
+      });
+    } catch (error) {
+      if (grid.isConnected) toast("Could not load equipment locations. " + error.message);
+    }
+  }
+
   function bindView() {
+    if (ui.view === "equipment" && window.LogbookAPI && window.LogbookV4.can("equipment.read")) {
+      loadEquipmentLocations(document.getElementById("eq-grid"));
+    }
     if (ui.view === "recordEdit") {
       const audit = document.getElementById("record-audit");
       const record = state.records.find(row => row.id === ui.recordId);
@@ -2360,6 +2390,21 @@
       persist(); render();
       const inputs = document.querySelectorAll("#eq-grid tbody tr:last-child input");
       if (inputs[0]) inputs[0].focus();
+      return;
+    }
+    if (act === "eq-location") {
+      const equipment = eqById(btn.dataset.id);
+      if (!equipment || !window.LogbookV4.can("equipment.write") || state.me?.site_id || state.me?.area_id) return;
+      const current = state;
+      btn.disabled = true;
+      window.LogentraAdmin.editEquipmentLocation(equipment, async location => {
+        if (state !== current || !state.equipment.includes(equipment)) throw new Error("Equipment has changed. Reopen the editor.");
+        Object.assign(equipment, location);
+        const indexed = state.equipmentIndex?.find(row => row.id === equipment.id);
+        if (indexed) Object.assign(indexed, location);
+        await persist();
+        if (ui.view === "equipment") render();
+      }).catch(error => toast(error.message)).finally(() => { btn.disabled = false; });
       return;
     }
     if (act === "eq-del") {

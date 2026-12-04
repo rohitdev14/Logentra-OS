@@ -56,9 +56,18 @@ class AnnotationIn(BaseModel):
 class WebhookIn(BaseModel):
     url: str
     secret: str | None = ""
+    generate_secret: bool = False
     events: list[str] = Field(default_factory=lambda: ["out_of_range"])
     enabled: bool = True
 
+
+
+class WebhookPatch(BaseModel):
+    url: str | None = None
+    secret: str | None = None
+    generate_secret: bool = False
+    events: list[str] | None = None
+    enabled: bool | None = None
 
 
 class ReplayIn(BaseModel):

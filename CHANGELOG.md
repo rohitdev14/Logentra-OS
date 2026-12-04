@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added in-app webhook setup, delivery replay and integration health, a Settings area editor, and equipment site and area assignments.
+
 - Added in-app user and role management, temporary password resets, profile password and API key controls, and a filterable audit log. Server-side guards preserve access for the last active administrator.
 
 - Added: end-user guide in `docs/guide/` and on the project site, with screenshots from the fictional demo; Help link in the app.

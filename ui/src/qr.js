@@ -170,13 +170,14 @@
   }
 
   function viewSettings() {
+    const me = window.Logbook.getState().me;
     return `<h2>Settings</h2><section class="card"><h3>QR server address</h3>
       <form id="qr-url-form"><label class="fld"><span>Public server URL</span>
       <input type="url" name="publicUrl" placeholder="http://logbook.plant.local" maxlength="500"></label>
       <p>Use a hostname that phones on your network can reach.</p>
       <p id="qr-url-warning" hidden>Changing this address can prevent previously printed labels from opening.</p>
       <p id="qr-settings-feedback" role="status"></p><button class="btn btn-primary" disabled>Save address</button></form></section>
-      ${window.LogbookV4.can("users.manage") ? '<section class="card"><h3>Sites</h3><div id="site-settings"></div></section>' : ""}`;
+      ${window.LogbookV4.can("users.manage") && !me?.site_id && !me?.area_id ? '<section class="card"><h3>Sites</h3><div id="site-settings"></div></section>' : ""}`;
   }
 
   async function bindSettings(form) {
@@ -200,11 +201,12 @@
   }
 
   async function bindSites(host, selectedId) {
+    const request = host.siteRequest = (host.siteRequest || 0) + 1;
     try {
       const sites = await api.listSites();
-      if (!host.isConnected) return;
+      if (!host.isConnected || host.siteRequest !== request) return;
       const site = selectedId === undefined ? sites[0] : sites.find(row => row.id === selectedId);
-      host.innerHTML = `<label class="fld"><span>Site</span><select id="settings-site">
+      host.innerHTML = `<label class="fld"><span>Site</span><select id="settings-site" aria-label="Site">
         <option value="">New site</option>${sites.map(row =>
           `<option value="${esc(row.id)}" ${row === site ? "selected" : ""}>${esc(row.name)}</option>`).join("")}
         </select></label>
@@ -213,8 +215,14 @@
           <label class="fld"><span>IANA timezone</span><input name="timezone" value="${esc(site?.timezone)}" placeholder="Asia/Singapore"></label>
           <div class="row"><button class="btn btn-primary">${site ? "Save site" : "Create site"}</button></div>
           <p role="status"></p>
-        </form>`;
-      host.querySelector("select").onchange = event => bindSites(host, event.target.value);
+        </form>${site ? '<section data-area-editor></section>' : ""}`;
+      host.querySelector("select").onchange = event => {
+        window.Logbook._ui.siteSettingsId = event.target.value;
+        bindSites(host, event.target.value);
+      };
+      if (site) window.LogentraAdmin.bindAreas(host.querySelector("[data-area-editor]"), site, () => {
+        if (host.siteRequest === request) return bindSites(host, site.id);
+      });
       const form = host.querySelector("form");
       form.onsubmit = async event => {
         event.preventDefault();
@@ -242,7 +250,7 @@
         } catch (error) { status.textContent = error.message; }
         finally { button.disabled = false; }
       };
-    } catch (error) { host.textContent = error.message; }
+    } catch (error) { if (host.siteRequest === request) host.textContent = error.message; }
   }
 
   async function sessions(host, user) {

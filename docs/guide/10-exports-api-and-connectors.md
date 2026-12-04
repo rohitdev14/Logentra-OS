@@ -42,10 +42,25 @@ Select **API docs** in the top bar to open `/docs` on your server.
 
 In **Profile**, signed-in users can list and revoke their own keys. Creating keys requires **Users & roles** access.
 
+### Set up an outbound webhook
+
+1. Open **Integrations** under **Admin** with installation-wide `webhooks.manage` access.
+2. Select **Add webhook**, enter the **Destination URL**, and select the events to send.
+3. To sign deliveries, enter a **Signing secret** or select **Generate a signing secret**. Copy the secret from the dialog after saving. The app shows it once.
+4. Use **Edit webhook** to change the destination or events, rotate the secret, or clear **Enabled** to stop deliveries. To keep the current secret, leave both secret controls empty.
+
+### Check integrations and replay a delivery
+
+1. In **Integrations**, check the MQTT connection, delivery worker, and delivery counts under **Deliveries and health**.
+2. Select **View deliveries** on a webhook row or filter the delivery list by **Webhook ID** or **Delivery state**.
+3. If a failed delivery offers **Replay**, enter a reason and select **Queue replay**. Replay is available for dead deliveries on enabled webhooks with fewer than three previous replays.
+
+The deliveries API supports `webhook_id` and `state` filters. Use `page` and `page_size` for a paged response or omit `page` to use `limit` with the existing list response.
+
 ### Connect another tool
 
 1. For MCP, use a read-only key for a viewer account. Follow the [MCP setup instructions](../mcp.md). The current menu is **Users & roles**.
-2. For webhooks, configure startup webhooks in `config.yaml` or use `/api/webhooks` for management, deliveries and replay. See the [operations instructions](../v0.7/OPERATIONS.md).
+2. For outbound webhooks, use [Integrations](#set-up-an-outbound-webhook) or configure startup webhooks in `config.yaml`. See the [operations instructions](../v0.7/OPERATIONS.md).
 3. For MQTT, see the `mqtt:` section in [config.example.yaml](../../config.example.yaml).
 4. For a Modbus TCP edge connector, see the [alpha edge connector guide](../edge.md).
 5. For Grafana and Node-RED, see the [integration examples](../integrations.md).
@@ -62,7 +77,6 @@ A table export is ready to open in a spreadsheet. A JSON export is useful for mo
 
 ## Not in the app yet
 
-- Webhook management, delivery replay, integration health use the API or configuration.
 - File and reading ingestion endpoints, `/api/ingest/file` and `/api/ingest/readings`, have no workflow screen. The **Import** page handles browser table imports separately.
 
 Next: [Glossary](glossary.md) · [Back to the guide](README.md)

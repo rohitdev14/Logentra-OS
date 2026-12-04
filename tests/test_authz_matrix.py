@@ -204,6 +204,8 @@ def route_values(template, actor, phones, objects):
         else ids["category"] if "/shift-log-categories/" in template
         else ids["attachment"] if "/shift-log-attachments/" in template else "missing"
     )
+    if "/areas/{aid}" in template:
+        ids["sid"], ids["aid"] = SITE, OWN_AREA
     if "/roles/" in template:
         ids["rid"] = ids["role"]
     if "/approval-routes/" in template:

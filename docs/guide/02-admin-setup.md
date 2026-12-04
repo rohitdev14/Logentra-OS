@@ -26,14 +26,12 @@ If there is no site, **Shifts & rosters** also offers **Create a site**.
 
 ### Add an area
 
-1. Open **Shifts & rosters**.
-2. Choose your **Site**.
-3. Open **Roster**.
-4. Select **Add area**.
-5. Enter **Area name**.
-6. Select **Save**.
+1. Open **Settings** and select the site in the **Sites** card.
+2. Under **Areas**, select **Add area**.
+3. Enter an **Area name** and optional **Area code**, then select **Create area**.
+4. Use **Edit area** to update the name or code. Use **Delete area** when the area is unused.
 
-![Adding a roster area.](images/02-add-area.png)
+If an area is in use, the app identifies what still references it. Update the listed assignments before deleting the area. Adding or editing areas requires `users.manage`.
 
 ### Set up equipment
 
@@ -48,6 +46,14 @@ If there is no site, **Shifts & rosters** also offers **Create a site**.
 ![The equipment table with fictional tags.](images/02-equipment.png)
 
 Use **Search** and **Category** to narrow the table. **Import table** opens bulk import. **Export CSV** and **Export Excel** copy the table out. **Delete** removes a row. **QR tags** opens **Print QR tags**.
+
+### Assign equipment to a site or area
+
+1. In **Equipment**, select **Edit location** on an equipment row.
+2. Choose a **Site**, then select an **Area** if the equipment belongs to one.
+3. Select **Save location**. Choose **All sites** to clear the assignment, or **All areas** to keep only the site.
+
+**Site** and **Area** are built into the equipment table. Changing a location requires installation-wide `equipment.write` access.
 
 ### Add users and roles
 
@@ -103,10 +109,5 @@ You can add [reading parameters](03-readings-and-logs.md), [print tags](04-qr-ta
 - Set the site time zone before collecting readings or scheduling shifts.
 - In open mode everyone has full access, including to settings and data. Users mode uses the selected role and permissions.
 - When your equipment has no area, choose **Whole site** in the roster for handover matching.
-
-## Not in the app yet
-
-- **Settings** has no area editor. Use **Shifts & rosters**, **Roster**, then **Add area**. This action needs `users.manage`.
-- Equipment site and area assignment use the equipment API or sync with `site_id` and `area_id`.
 
 Next: [Readings and logs](03-readings-and-logs.md) · [Back to the guide](README.md)

@@ -52,10 +52,24 @@
 <li>To stop a key from working, find it in the list and select <strong>Revoke key</strong>.</li>
 </ol>
 <p>In <strong>Profile</strong>, signed-in users can list and revoke their own keys. Creating keys requires <strong>Users &amp; roles</strong> access.</p>
+<h3 id="set-up-an-outbound-webhook">Set up an outbound webhook</h3>
+<ol>
+<li>Open <strong>Integrations</strong> under <strong>Admin</strong> with installation-wide <code>webhooks.manage</code> access.</li>
+<li>Select <strong>Add webhook</strong>, enter the <strong>Destination URL</strong>, and select the events to send.</li>
+<li>To sign deliveries, enter a <strong>Signing secret</strong> or select <strong>Generate a signing secret</strong>. Copy the secret from the dialog after saving. The app shows it once.</li>
+<li>Use <strong>Edit webhook</strong> to change the destination or events, rotate the secret, or clear <strong>Enabled</strong> to stop deliveries. To keep the current secret, leave both secret controls empty.</li>
+</ol>
+<h3 id="check-integrations-and-replay-a-delivery">Check integrations and replay a delivery</h3>
+<ol>
+<li>In <strong>Integrations</strong>, check the MQTT connection, delivery worker, and delivery counts under <strong>Deliveries and health</strong>.</li>
+<li>Select <strong>View deliveries</strong> on a webhook row or filter the delivery list by <strong>Webhook ID</strong> or <strong>Delivery state</strong>.</li>
+<li>If a failed delivery offers <strong>Replay</strong>, enter a reason and select <strong>Queue replay</strong>. Replay is available for dead deliveries on enabled webhooks with fewer than three previous replays.</li>
+</ol>
+<p>The deliveries API supports <code>webhook_id</code> and <code>state</code> filters. Use <code>page</code> and <code>page_size</code> for a paged response or omit <code>page</code> to use <code>limit</code> with the existing list response.</p>
 <h3 id="connect-another-tool">Connect another tool</h3>
 <ol>
 <li>For MCP, use a read-only key for a viewer account. Follow the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/mcp.md">MCP setup instructions</a>. The current menu is <strong>Users &amp; roles</strong>.</li>
-<li>For webhooks, configure startup webhooks in <code>config.yaml</code> or use <code>/api/webhooks</code> for management, deliveries and replay. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">operations instructions</a>.</li>
+<li>For outbound webhooks, use <a href="#set-up-an-outbound-webhook">Integrations</a> or configure startup webhooks in <code>config.yaml</code>. See the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/v0.7/OPERATIONS.md">operations instructions</a>.</li>
 <li>For MQTT, see the <code>mqtt:</code> section in <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/config.example.yaml">config.example.yaml</a>.</li>
 <li>For a Modbus TCP edge connector, see the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/edge.md">alpha edge connector guide</a>.</li>
 <li>For Grafana and Node-RED, see the <a href="https://github.com/rohitdev14/Logentra-OS/blob/main/docs/integrations.md">integration examples</a>.</li>
@@ -70,7 +84,6 @@
 </ul>
 <h2 id="not-in-the-app-yet">Not in the app yet</h2>
 <ul>
-<li>Webhook management, delivery replay, integration health use the API or configuration.</li>
 <li>File and reading ingestion endpoints, <code>/api/ingest/file</code> and <code>/api/ingest/readings</code>, have no workflow screen. The <strong>Import</strong> page handles browser table imports separately.</li>
 </ul>
 <p>Next: <a href="glossary.html">Glossary</a> · <a href="index.html">Back to the guide</a></p>

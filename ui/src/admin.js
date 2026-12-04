@@ -420,6 +420,210 @@
     });
   }
 
+  function bindAreas(host, site, refresh) {
+    host.innerHTML = `<h3>Areas</h3><button type="button" class="btn" data-add-area>Add area</button>
+      <p class="form-error" role="alert" hidden></p>` +
+      table(["Area", "Code", "Actions"], site.areas.map(area => [
+        esc(area.name), esc(area.code), button("edit-area", area.id, "Edit area") + " " +
+          button("delete-area", area.id, "Delete area"),
+      ]), "No areas for this site.");
+    function edit(area) {
+      const panel = dialog(area ? "Edit area" : "Add area", form(
+        input("name", "Area name", "text", area?.name, "required") +
+        input("code", "Area code", "text", area?.code), area ? "Save area" : "Create area"));
+      bindForm(panel.querySelector("form"), async data => {
+        if (area) await api.patchArea(site.id, area.id, data);
+        else await api.createArea(site.id, data);
+        panel.close();
+        await refresh();
+      });
+    }
+    host.querySelector("[data-add-area]").onclick = () => edit();
+    const areas = new Map(site.areas.map(area => [area.id, area]));
+    host.querySelectorAll("[data-edit-area]").forEach(control => {
+      control.onclick = () => edit(areas.get(control.dataset.editArea));
+    });
+    host.querySelectorAll("[data-delete-area]").forEach(remove => {
+      const area = areas.get(remove.dataset.deleteArea);
+      remove.onclick = async () => {
+        if (!confirmAction(`Delete the area ${area.name}?`)) return;
+        remove.disabled = true;
+        try {
+          await api.deleteArea(site.id, area.id);
+          await refresh();
+        } catch (error) {
+          report(host.querySelector(".form-error"), error.message);
+          remove.disabled = false;
+        }
+      };
+    });
+  }
+
+  async function editEquipmentLocation(equipment, save) {
+    const sites = await api.listSites();
+    const panel = dialog("Edit equipment location", form(locationFields(sites, equipment), "Save location"));
+    const editor = panel.querySelector("form");
+    bindLocation(editor, sites, "All areas");
+    bindForm(editor, async ({site_id, area_id}) => {
+      await save({ site_id: site_id || null, area_id: area_id || null });
+      panel.close();
+    });
+  }
+
+  function editWebhook(hook, catalogue, refresh) {
+    const selected = hook?.events ?? ["out_of_range"];
+    const fields = input("url", "Destination URL", "url", hook?.url, "required") +
+      `<fieldset class="admin-permissions"><legend>Events</legend>${catalogue.map(event =>
+        label(event === "*" ? "All events (*)" : event,
+          `<input type="checkbox" name="events" value="${esc(event)}" ${selected.includes(event) ? "checked" : ""}>`)
+      ).join("")}</fieldset>` +
+      label("Enabled", `<input type="checkbox" name="enabled" ${!hook || hook.enabled ? "checked" : ""}>`) +
+      input("secret", hook?.has_secret ? "New signing secret (optional)" : "Signing secret (optional)", "password", "",
+        'autocomplete="new-password"') +
+      label("Generate a signing secret", '<input type="checkbox" name="generate_secret">') +
+      (hook?.has_secret ? "<p>A signing secret is set. Leave both secret controls empty to keep it.</p>" : "");
+    const panel = dialog(hook ? "Edit webhook" : "Add webhook", form(fields, hook ? "Save webhook" : "Create webhook"));
+    const editor = panel.querySelector("form");
+    bindForm(editor, async ({url, enabled, secret, generate_secret}) => {
+      const data = { enabled: Boolean(enabled), events: new FormData(editor).getAll("events") };
+      if (!hook || url !== hook.url) data.url = url;
+      if (secret) data.secret = secret;
+      if (generate_secret) data.generate_secret = true;
+      const saved = await (hook ? api.patchWebhook(hook.id, data) : api.createWebhook(data));
+      panel.close();
+      if (saved.secret) await secretDialog("Webhook signing secret", saved.secret);
+      await refresh();
+    });
+  }
+
+  function replayDelivery(delivery, refresh) {
+    const panel = dialog("Replay delivery", form(input("reason", "Reason", "text", "", 'required maxlength="500"'),
+      "Queue replay"));
+    bindForm(panel.querySelector("form"), async ({reason}) => {
+      if (!reason.trim()) throw new Error("Enter a reason for replay.");
+      await api.replayDelivery(delivery.id, reason.trim());
+      panel.close();
+      global.Logbook._toast("Delivery queued for replay.");
+      await refresh();
+    });
+  }
+
+  function viewIntegrations() {
+    const me = global.Logbook.getState().me;
+    if (!global.LogbookV4.can("webhooks.manage") || me?.site_id || me?.area_id) {
+      return '<h2>Integrations</h2><p>Integrations requires installation-wide webhooks access.</p>';
+    }
+    return mount("admin-integrations", `<h2>Integrations</h2>
+      <section class="card"><h3>Webhooks</h3><button type="button" class="btn" data-add-webhook disabled>Add webhook</button>
+        <p data-hook-error class="form-error" role="alert" hidden></p><div data-hook-list></div></section>
+      <section class="card"><h3>Deliveries and health</h3><div data-health role="status">Loading integration health…</div>
+        ${filters(input("webhook_id", "Webhook ID") + select("state", "Delivery state",
+          ["pending", "sending", "delivered", "dead", "historical"].map(state => ({ id: state, name: state })), "", "Any state"))}
+        <div data-deliveries></div></section>`, bindIntegrations);
+  }
+
+  function bindIntegrations(root) {
+    const hooks = root.querySelector("[data-hook-list]");
+    const hookError = root.querySelector("[data-hook-error]");
+    const add = root.querySelector("[data-add-webhook]");
+    const health = root.querySelector("[data-health]");
+    const editor = root.querySelector("form");
+    const deliveries = root.querySelector("[data-deliveries]");
+    const deliveryError = editor.querySelector(".form-error");
+    let hooksPage = 1;
+    let deliveryPage = 1;
+    let hookRequest = 0;
+    let deliveryRequest = 0;
+    let healthRequest = 0;
+    let deliveryFilters = {};
+    async function loadHealth() {
+      const request = ++healthRequest;
+      try {
+        const result = await api.integrationHealth();
+        if (request !== healthRequest) return;
+        const mqtt = !result.mqtt_enabled ? "Disabled" : result.mqtt_connected ? "Connected" : "Disconnected";
+        const counts = Object.entries(result.deliveries).map(([state, count]) => `${state}: ${count}`).join(", ");
+        health.innerHTML = `<p>MQTT: ${mqtt} · Delivery worker: ${result.delivery_worker ? "Running" : "Stopped"}</p>
+          <p>${esc(counts || "No deliveries recorded.")}</p>`;
+      } catch (error) {
+        if (request === healthRequest) health.textContent = error.message;
+      }
+    }
+    async function loadHooks(page = hooksPage) {
+      const request = ++hookRequest;
+      report(hookError, "");
+      try {
+        const result = await api.listWebhooks({page, page_size: 20});
+        if (request !== hookRequest) return;
+        if (page > result.pages && page > 1) return loadHooks(Math.max(1, result.pages));
+        hooksPage = result.page;
+        add.disabled = false;
+        add.onclick = () => editWebhook(null, result.event_catalogue, refresh);
+        hooks.innerHTML = table(["URL", "Events", "Status", "Created (UTC)", "Actions"], result.items.map(hook => [
+          esc(hook.url), esc(hook.events.join(", ")), hook.enabled ? "Enabled" : "Disabled", esc(hook.created_at),
+          button("edit-hook", hook.id, "Edit webhook") + " " + button("hook-deliveries", hook.id, "View deliveries") + " " +
+          button("remove-hook", hook.id, "Delete webhook"),
+        ]), "No webhooks.") + `<div class="pager">${pager("admin-hooks-page", result)}</div>`;
+        for (const control of hooks.querySelectorAll("[data-edit-hook], [data-remove-hook], [data-hook-deliveries]")) {
+          const hookId = control.dataset.editHook || control.dataset.removeHook || control.dataset.hookDeliveries;
+          const hook = result.items.find(item => item.id === hookId);
+          control.onclick = async () => {
+            if (control.dataset.editHook) {
+              editWebhook(hook, result.event_catalogue, refresh);
+            } else if (control.dataset.hookDeliveries) {
+              editor.elements.webhook_id.value = hookId;
+              deliveryFilters = entries(editor);
+              await loadDeliveries(1);
+              editor.scrollIntoView({block: "nearest"});
+            } else if (confirmAction("Delete this webhook?")) {
+              control.disabled = true;
+              try {
+                await api.deleteWebhook(hookId);
+                await refresh();
+              } catch (error) {
+                report(hookError, error.message);
+                control.disabled = false;
+              }
+            }
+          };
+        }
+        bindPages(hooks, "admin-hooks-page", loadHooks);
+      } catch (error) {
+        if (request === hookRequest) report(hookError, error.message);
+      }
+    }
+    async function loadDeliveries(page = deliveryPage) {
+      const request = ++deliveryRequest;
+      report(deliveryError, "");
+      try {
+        const result = await api.listDeliveries({...deliveryFilters, page, page_size: 20});
+        if (request !== deliveryRequest) return;
+        if (page > result.pages && page > 1) return loadDeliveries(Math.max(1, result.pages));
+        deliveryPage = result.page;
+        deliveries.innerHTML = table(["Time (UTC)", "Webhook ID", "Event", "State", "Attempts", "Replays", "Result", ""],
+          result.items.map(delivery => [
+            ...[delivery.created_at, delivery.webhook_id || "Deleted", delivery.event, delivery.state,
+              delivery.attempts, delivery.replays, [delivery.status_code, delivery.error].filter(Boolean).join(" · ")].map(esc),
+            delivery.can_replay ? button("replay", delivery.id, "Replay") : "",
+          ]), "No deliveries match these filters.") + `<div class="pager">${pager("admin-deliveries-page", result)}</div>`;
+        deliveries.querySelectorAll("[data-replay]").forEach(control => {
+          control.onclick = () => replayDelivery(result.items.find(row => row.id === control.dataset.replay), refresh);
+        });
+        bindPages(deliveries, "admin-deliveries-page", loadDeliveries);
+      } catch (error) {
+        if (request === deliveryRequest) report(deliveryError, error.message);
+      }
+    }
+    function refresh() {
+      return Promise.all([loadHooks(), loadDeliveries(), loadHealth()]);
+    }
+    bindForm(editor, () => {
+      deliveryFilters = entries(editor);
+      return loadDeliveries(1);
+    });
+    refresh();
+  }
+
   global.LogentraAdmin = { table, pager, form, filters, locationFields, bindLocation, secretDialog, confirmAction,
-    viewUsers, viewAudit, profile, requirePasswordChange };
+    viewUsers, viewAudit, viewIntegrations, bindAreas, editEquipmentLocation, profile, requirePasswordChange };
 })(window);

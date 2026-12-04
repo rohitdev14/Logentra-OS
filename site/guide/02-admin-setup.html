@@ -38,14 +38,12 @@
 <p>If there is no site, <strong>Shifts &amp; rosters</strong> also offers <strong>Create a site</strong>.</p>
 <h3 id="add-an-area">Add an area</h3>
 <ol>
-<li>Open <strong>Shifts &amp; rosters</strong>.</li>
-<li>Choose your <strong>Site</strong>.</li>
-<li>Open <strong>Roster</strong>.</li>
-<li>Select <strong>Add area</strong>.</li>
-<li>Enter <strong>Area name</strong>.</li>
-<li>Select <strong>Save</strong>.</li>
+<li>Open <strong>Settings</strong> and select the site in the <strong>Sites</strong> card.</li>
+<li>Under <strong>Areas</strong>, select <strong>Add area</strong>.</li>
+<li>Enter an <strong>Area name</strong> and optional <strong>Area code</strong>, then select <strong>Create area</strong>.</li>
+<li>Use <strong>Edit area</strong> to update the name or code. Use <strong>Delete area</strong> when the area is unused.</li>
 </ol>
-<figure><img src="images/02-add-area.png" alt="Adding a roster area." width="520" height="159" loading="lazy"><figcaption>Adding a roster area.</figcaption></figure>
+<p>If an area is in use, the app identifies what still references it. Update the listed assignments before deleting the area. Adding or editing areas requires <code>users.manage</code>.</p>
 <h3 id="set-up-equipment">Set up equipment</h3>
 <ol>
 <li>Open <strong>Equipment</strong>.</li>
@@ -58,6 +56,13 @@
 </ol>
 <figure><img src="images/02-equipment.png" alt="The equipment table with fictional tags." width="1140" height="394" loading="lazy"><figcaption>The equipment table with fictional tags.</figcaption></figure>
 <p>Use <strong>Search</strong> and <strong>Category</strong> to narrow the table. <strong>Import table</strong> opens bulk import. <strong>Export CSV</strong> and <strong>Export Excel</strong> copy the table out. <strong>Delete</strong> removes a row. <strong>QR tags</strong> opens <strong>Print QR tags</strong>.</p>
+<h3 id="assign-equipment-to-a-site-or-area">Assign equipment to a site or area</h3>
+<ol>
+<li>In <strong>Equipment</strong>, select <strong>Edit location</strong> on an equipment row.</li>
+<li>Choose a <strong>Site</strong>, then select an <strong>Area</strong> if the equipment belongs to one.</li>
+<li>Select <strong>Save location</strong>. Choose <strong>All sites</strong> to clear the assignment, or <strong>All areas</strong> to keep only the site.</li>
+</ol>
+<p><strong>Site</strong> and <strong>Area</strong> are built into the equipment table. Changing a location requires installation-wide <code>equipment.write</code> access.</p>
 <h3 id="add-users-and-roles">Add users and roles</h3>
 <ol>
 <li>Open <strong>Users &amp; roles</strong> and select <strong>Add user</strong>.</li>
@@ -99,11 +104,6 @@
 <li>Set the site time zone before collecting readings or scheduling shifts.</li>
 <li>In open mode everyone has full access, including to settings and data. Users mode uses the selected role and permissions.</li>
 <li>When your equipment has no area, choose <strong>Whole site</strong> in the roster for handover matching.</li>
-</ul>
-<h2 id="not-in-the-app-yet">Not in the app yet</h2>
-<ul>
-<li><strong>Settings</strong> has no area editor. Use <strong>Shifts &amp; rosters</strong>, <strong>Roster</strong>, then <strong>Add area</strong>. This action needs <code>users.manage</code>.</li>
-<li>Equipment site and area assignment use the equipment API or sync with <code>site_id</code> and <code>area_id</code>.</li>
 </ul>
 <p>Next: <a href="03-readings-and-logs.html">Readings and logs</a> · <a href="index.html">Back to the guide</a></p>
 </main>

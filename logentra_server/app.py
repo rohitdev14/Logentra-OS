@@ -7,16 +7,17 @@ import logging
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from datetime import date, timedelta
 from pathlib import Path
+from secrets import token_urlsafe
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from logentra_server.auth import Principal, make_auth_dependency, permission_names
 from logentra_server.branding import PRODUCT_NAME, RELEASE_LABEL
-from logentra_server.schemas import ReplayIn, SyncBody, WebhookIn
+from logentra_server.schemas import ReplayIn, SyncBody, WebhookIn, WebhookPatch
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -30,7 +31,9 @@ from logentra_server.routers import auth_users, documents, handovers, qr, readin
 from logentra_server.config import Settings, load_settings
 from logentra_server.bus import get_bus
 from logentra_server.database import make_engine, make_session_factory, prepare_database
+from logentra_server.domain_events import WEBHOOK_EVENT_NAMES
 from logentra_server.jobs import JobRegistry
+from logentra_server.pagination import clamp_page, count_rows, page_result
 from logentra_server.models import (
     AuditLog,
     Document,
@@ -627,48 +630,118 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # -------------- outbound webhooks & audit --------------
 
 
+    hook_events = (*WEBHOOK_EVENT_NAMES, "*")
+
+    def webhook_data(row: OutboundWebhook) -> dict[str, Any]:
+        return {"id": row.id, "url": row.url, "events": loads(row.events, []),
+                "enabled": bool(row.enabled), "created_at": row.created_at, "has_secret": bool(row.secret)}
+
+    def get_webhook(db: Session, wid: str) -> OutboundWebhook:
+        row = db.get(OutboundWebhook, wid)
+        if row is None:
+            raise HTTPException(404, "Webhook not found")
+        return row
+
+    def validate_webhook(url: str | None, event_names: list[str] | None) -> None:
+        if event_names is not None and set(event_names).difference(hook_events):
+            raise HTTPException(422, "Choose events from the webhook event catalogue")
+        if url is not None:
+            try:
+                destination = events.validate_destination(url)
+                events.resolve_destination(destination, settings.webhook_private_destinations)
+            except (ValueError, OSError):
+                raise HTTPException(422, "Invalid or restricted webhook destination") from None
+
+    def webhook_secret(body: WebhookIn | WebhookPatch) -> str | None:
+        if body.generate_secret:
+            if body.secret:
+                raise HTTPException(422, "Enter a secret or generate one")
+            return token_urlsafe(32)
+        return body.secret or None
+
+    def webhook_write_response(row: OutboundWebhook, response: Response, secret: str | None):
+        data = webhook_data(row)
+        if secret is not None:
+            response.headers["Cache-Control"] = "no-store"
+            data["secret"] = secret
+        return data
+
     @app.get("/api/webhooks", tags=["integrations"], dependencies=manage_hooks)
-    def list_webhooks(db: Session = Depends(get_db)):
-        return [
-            {"id": w.id, "url": w.url, "events": loads(w.events, []), "enabled": bool(w.enabled), "created_at": w.created_at}
-            for w in db.query(OutboundWebhook).all()
-        ]
+    def list_webhooks(db: Session = Depends(get_db), page: int | None = None, page_size: int | None = None):
+        query = db.query(OutboundWebhook).order_by(OutboundWebhook.created_at.desc(), OutboundWebhook.id.desc())
+        if page is None:
+            return [webhook_data(row) for row in query]
+        page, page_size = clamp_page(page, page_size)
+        rows = query.offset((page - 1) * page_size).limit(page_size)
+        return {**page_result([webhook_data(row) for row in rows], count_rows(query, OutboundWebhook.id), page, page_size),
+                "event_catalogue": hook_events}
 
     @app.post("/api/webhooks", tags=["integrations"], dependencies=manage_hooks, status_code=201)
-    def create_webhook(body: WebhookIn, request: Request, db: Session = Depends(get_db)):
-        try:
-            destination = events.validate_destination(body.url)
-            events.resolve_destination(destination, settings.webhook_private_destinations)
-        except (ValueError, OSError):
-            raise HTTPException(422, "Invalid or restricted webhook destination") from None
-        w = OutboundWebhook(
-            id=uid("wh"), url=body.url, secret=body.secret or "",
-            events=dumps(body.events), enabled=1 if body.enabled else 0, created_at=utcnow_iso(),
-        )
-        db.add(w)
-        service.audit(db, "create", actor=actor_name(request), entity_type="webhook", entity_id=w.id)
+    def create_webhook(body: WebhookIn, request: Request, response: Response, db: Session = Depends(get_db)):
+        validate_webhook(body.url, body.events)
+        secret = webhook_secret(body)
+        row = OutboundWebhook(id=uid("wh"), url=body.url, secret=secret or "", events=dumps(body.events),
+                              enabled=int(body.enabled), created_at=utcnow_iso())
+        db.add(row)
+        service.audit(db, "create", actor=actor_name(request), user_id=actor_user_id(request),
+                      entity_type="webhook", entity_id=row.id)
         db.commit()
-        return {"id": w.id, "url": w.url, "events": body.events, "enabled": body.enabled}
+        return webhook_write_response(row, response, secret)
+
+    @app.patch("/api/webhooks/{wid}", tags=["integrations"], dependencies=manage_hooks)
+    def patch_webhook(wid: str, body: WebhookPatch, request: Request, response: Response, db: Session = Depends(get_db)):
+        row = get_webhook(db, wid)
+        url = body.url if body.url is not None else row.url if body.enabled and not row.enabled else None
+        validate_webhook(url, body.events)
+        secret = webhook_secret(body)
+        changed = []
+        for field, value in (("url", body.url), ("events", dumps(body.events) if body.events is not None else None),
+                             ("enabled", int(body.enabled) if body.enabled is not None else None), ("secret", secret)):
+            if value is not None and getattr(row, field) != value:
+                setattr(row, field, value)
+                changed.append(field)
+        if changed:
+            service.audit(db, "update", actor=actor_name(request), user_id=actor_user_id(request),
+                          entity_type="webhook", entity_id=wid, detail={"fields": changed})
+        db.commit()
+        return webhook_write_response(row, response, secret)
 
     @app.delete("/api/webhooks/{wid}", tags=["integrations"], dependencies=manage_hooks)
     def delete_webhook(wid: str, request: Request, db: Session = Depends(get_db)):
-        w = db.get(OutboundWebhook, wid)
-        if not w:
-            raise HTTPException(404, "Webhook not found")
-        db.delete(w)
-        service.audit(db, "delete", actor=actor_name(request), entity_type="webhook", entity_id=wid)
+        db.delete(get_webhook(db, wid))
+        service.audit(db, "delete", actor=actor_name(request), user_id=actor_user_id(request),
+                      entity_type="webhook", entity_id=wid)
         db.commit()
         return {"ok": True}
 
     @app.get("/api/webhooks/deliveries", tags=["integrations"], dependencies=manage_hooks)
-    def list_deliveries(db: Session = Depends(get_db), limit: int = Query(50, ge=1, le=500)):
-        rows = db.query(WebhookDelivery).order_by(WebhookDelivery.created_at.desc()).limit(limit).all()
-        return [
+    def list_deliveries(db: Session = Depends(get_db), limit: int = Query(50, ge=1, le=500),
+                        page: int | None = None, page_size: int | None = None,
+                        webhook_id: str | None = None, state: str | None = None):
+        query = (db.query(WebhookDelivery, OutboundWebhook.enabled)
+                 .outerjoin(OutboundWebhook, OutboundWebhook.id == WebhookDelivery.webhook_id)
+                 .order_by(WebhookDelivery.created_at.desc(), WebhookDelivery.id.desc()))
+        if webhook_id is not None:
+            query = query.filter(WebhookDelivery.webhook_id == webhook_id)
+        if state is not None:
+            query = query.filter(WebhookDelivery.state == state)
+        if page is None:
+            rows = query.limit(limit)
+        else:
+            page, page_size = clamp_page(page, page_size)
+            rows = query.offset((page - 1) * page_size).limit(page_size)
+        items = [
             {"id": d.id, "webhook_id": d.webhook_id, "event": d.event, "ok": bool(d.ok),
              "status_code": d.status_code, "error": d.error, "created_at": d.created_at,
-             "state": d.state, "attempts": d.attempts, "replays": d.replays}
-            for d in rows
+             "state": d.state, "attempts": d.attempts, "replays": d.replays,
+             "can_replay": bool(enabled and d.state == "dead" and d.replays < 3)}
+            for d, enabled in rows
         ]
+        return items if page is None else page_result(items, count_rows(query, WebhookDelivery.id), page, page_size)
+
+    @app.get("/api/webhooks/{wid}", tags=["integrations"], dependencies=manage_hooks)
+    def get_webhook_detail(wid: str, db: Session = Depends(get_db)):
+        return webhook_data(get_webhook(db, wid))
 
     @app.post("/api/webhooks/deliveries/{delivery_id}/replay", tags=["integrations"],
               dependencies=manage_hooks, status_code=202)
@@ -717,7 +790,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if until and until != date.max:
             q = q.filter(AuditLog.ts < (until + timedelta(days=1)).isoformat())
         if page is not None:
-            from logentra_server.pagination import clamp_page, page_result
             page, page_size = clamp_page(page, page_size)
             total = q.count()
             q = q.offset((page - 1) * page_size).limit(page_size)

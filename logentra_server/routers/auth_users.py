@@ -5,7 +5,7 @@ from secrets import token_urlsafe
 from typing import Any
 from datetime import datetime, timedelta, timezone
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import update
@@ -27,7 +27,8 @@ from logentra_server.auth import (
     revoke_session,
     verify_password,
 )
-from logentra_server.models import ApiKey, Area, Role, SessionToken, Site, User
+from logentra_server.models import ApiKey, Area, Document, Equipment, Role, SessionToken, Site, User, WorkOrder
+from logentra_server.shift_models import Handover, RosterEntry, Shift
 from logentra_server.pagination import clamp_page, page_result, count_rows
 from logentra_server.utils import dumps, loads, uid, utcnow_iso
 
@@ -106,6 +107,18 @@ def _role_dict(r: Role) -> dict[str, Any]:
         "created_at": r.created_at,
         "updated_at": r.updated_at,
     }
+
+
+class AreaUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    code: str | None = None
+
+
+def area_data(area: Area) -> dict[str, Any]:
+    return {"id": area.id, "site_id": area.site_id, "name": area.name,
+            "code": area.code or "", "created_at": area.created_at}
 
 
 class SiteUpdate(BaseModel):
@@ -577,16 +590,70 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
     @router.post("/api/sites/{sid}/areas", tags=["users"], status_code=201)
     def create_area(sid: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
         principal.require("users.manage")
-        site = authz.require_object(db, principal, "site", sid, "manage")
+        authz.require_object(db, principal, "site", sid, "manage")
         name = (body.get("name") or "").strip()
         if not name:
             raise HTTPException(400, "name is required")
         _require_new(db, Area, body.get("id"), "An area")
         area = Area(id=body.get("id") or uid("area"), site_id=sid, name=name, code=body.get("code") or None, created_at=utcnow_iso())
         db.add(area)
+        service.audit(db, "create", actor=principal.actor, user_id=principal.user_id, entity_type="area",
+                      entity_id=area.id, detail={"site_id": sid})
         db.commit()
-        db.refresh(area)
-        return {"id": area.id, "site_id": area.site_id, "name": area.name, "code": area.code or "", "created_at": area.created_at}
+        return area_data(area)
+
+    def area_for_edit(db: Session, principal: Principal, sid: str, aid: str, *, lock: bool = False) -> Area:
+        principal.require("users.manage")
+        authz.require_object(db, principal, "site", sid, "manage")
+        query = db.query(Area).filter_by(site_id=sid, id=aid)
+        if lock:
+            # PostgreSQL blocks concurrent foreign-key references with FOR UPDATE.
+            # SQLite instead needs the write lock before checking references.
+            if db.get_bind().dialect.name == "sqlite":
+                db.execute(update(Area).where(Area.id == aid, Area.site_id == sid).values(name=Area.name))
+            query = query.with_for_update()
+        area = query.one_or_none()
+        if area is None:
+            raise HTTPException(404, "Area not found in the selected site")
+        return area
+
+    @router.patch("/api/sites/{sid}/areas/{aid}", tags=["users"])
+    def patch_area(sid: str, aid: str, body: AreaUpdate, db: Session = Depends(get_db),
+                   principal: Principal = Depends(current)):
+        area = area_for_edit(db, principal, sid, aid)
+        fields = []
+        if body.name is not None:
+            name = body.name.strip()
+            if not name:
+                raise HTTPException(400, "Area name is required")
+            if area.name != name:
+                area.name = name
+                fields.append("name")
+        if "code" in body.model_fields_set:
+            code = (body.code or "").strip() or None
+            if area.code != code:
+                area.code = code
+                fields.append("code")
+        if fields:
+            service.audit(db, "update", actor=principal.actor, user_id=principal.user_id, entity_type="area",
+                          entity_id=aid, detail={"site_id": sid, "fields": fields})
+        db.commit()
+        return area_data(area)
+
+    @router.delete("/api/sites/{sid}/areas/{aid}", tags=["users"])
+    def delete_area(sid: str, aid: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
+        area = area_for_edit(db, principal, sid, aid, lock=True)
+        references = ((Equipment, "equipment"), (User, "users"), (WorkOrder, "work orders"),
+                      (Document, "documents"), (RosterEntry, "roster entries"), (Shift, "shifts"),
+                      (Handover, "handovers"))
+        for model, kind in references:
+            if db.query(model.id).filter_by(area_id=aid).first() is not None:
+                raise HTTPException(409, f"Area is still referenced by {kind}")
+        db.delete(area)
+        service.audit(db, "delete", actor=principal.actor, user_id=principal.user_id, entity_type="area",
+                      entity_id=aid, detail={"site_id": sid})
+        db.commit()
+        return {"ok": True}
 
     @router.delete("/api/sites/{sid}", tags=["users"])
     def delete_site(sid: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
