@@ -33,6 +33,9 @@ from logentra_server.bus import get_bus
 from logentra_server.database import make_engine, make_session_factory, prepare_database
 from logentra_server.domain_events import WEBHOOK_EVENT_NAMES
 from logentra_server.jobs import JobRegistry
+from logentra_server.notifications import router as notification_routes
+from logentra_server.notifications.models import Delivery as NotificationDelivery
+from logentra_server.notifications.outbox import NotificationWorker
 from logentra_server.pagination import clamp_page, count_rows, page_result
 from logentra_server.models import (
     AuditLog,
@@ -67,8 +70,10 @@ def _backend_name(url: str) -> str:
 
 @contextmanager
 def background_jobs(settings: Settings, session_factory):
+    session_factory.configure(info={**session_factory.kw["info"], "notification_settings": settings})
     registry = JobRegistry()
     registry.register("webhook_delivery", lambda sessions, config: events.DeliveryWorker(sessions, config))
+    registry.register("notification_delivery", NotificationWorker)
     registry.register("handover_escalation", lambda sessions, config: handover_service.EscalationWorker(sessions))
     for manifest in modules.load(settings):
         for name, factory in manifest.jobs.items():
@@ -79,7 +84,7 @@ def background_jobs(settings: Settings, session_factory):
         if mqtt_client is not None:
             cleanup.callback(mqtt_client.loop_stop)
             cleanup.callback(mqtt_client.disconnect)
-        yield running["webhook_delivery"], mqtt_connected
+        yield running["webhook_delivery"], mqtt_connected, running["notification_delivery"]
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -95,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pool_timeout=settings.db_pool_timeout,
     )
     SessionLocal = make_session_factory(engine, timezone=settings.timezone)
+    SessionLocal.configure(info={**SessionLocal.kw["info"], "notification_settings": settings})
     try:
         prepare_database(engine, settings)
     except Exception:
@@ -124,7 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with ExitStack() as cleanup:
             cleanup.callback(engine.dispose)
             if settings.role == "all":
-                app.state.delivery_worker, app.state.mqtt_connected = cleanup.enter_context(
+                app.state.delivery_worker, app.state.mqtt_connected, app.state.notification_worker = cleanup.enter_context(
                     background_jobs(settings, SessionLocal)
                 )
             try:
@@ -272,6 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"permissions": list(permission_names())}
 
     app.include_router(auth_router)
+    app.include_router(notification_routes.build_router(get_db, get_principal, settings))
     app.include_router(qr.build_router(get_db, get_principal, settings, attachment_storage))
     app.include_router(shifts.build_router(get_db, get_principal))
     app.include_router(shift_log.build_router(get_db, get_principal, settings, attachment_storage))
@@ -761,7 +768,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         counts = dict(db.query(WebhookDelivery.state, func.count()).group_by(WebhookDelivery.state).all())
         mqtt_connected = getattr(app.state, "mqtt_connected", None)
         worker = getattr(app.state, "delivery_worker", None)
-        return {"mqtt_enabled": settings.mqtt.enabled, "mqtt_connected": bool(mqtt_connected and mqtt_connected.is_set()),
+        notice_counts = dict(db.query(NotificationDelivery.state, func.count()).group_by(NotificationDelivery.state).all())
+        notice_worker = getattr(app.state, "notification_worker", None)
+        return {"notifications": {"deliveries": notice_counts, "worker_alive": bool(notice_worker and notice_worker.thread.is_alive())},
+                "mqtt_enabled": settings.mqtt.enabled, "mqtt_connected": bool(mqtt_connected and mqtt_connected.is_set()),
                 "delivery_worker": bool(worker and worker.thread.is_alive()), "deliveries": counts}
 
     @app.get("/api/audit", tags=["system"], dependencies=perm("audit.read", scoped=True))

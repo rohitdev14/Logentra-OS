@@ -53,6 +53,10 @@ separate bus, register handlers and install it temporarily with `use_bus`.
 2. `workorders.auto_from_out_of_range` applies the automatic work-order rules
    regardless of `quiet`. An order created this way publishes its own event and
    can stage a `workorder.created` delivery.
+3. `notifications.fanout` matches enabled notification rules and stages rendered
+   messages for eligible recipients. It skips quiet events and demo mode. Its
+   work runs in a savepoint, and a notification failure leaves the caller's
+   transaction usable. SMTP runs in the separate notification worker.
 
 `ReadingsRecorded` is published once per ingest with the newly inserted IDs.
 Audit writes and worker scheduling stay in their existing paths. The bus has

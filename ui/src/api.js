@@ -163,6 +163,7 @@
     deleteWebhook: (id) => req("DELETE", "/webhooks/" + encodeURIComponent(id)),
     listDeliveries: (params) => req("GET", "/webhooks/deliveries" + qs(params)),
     replayDelivery: (id, reason) => req("POST", "/webhooks/deliveries/" + encodeURIComponent(id) + "/replay", { reason }),
+    notifications: (method, path, body, params) => req(method, "/notifications/" + path + qs(params), body),
     integrationHealth: () => req("GET", "/integrations/health"),
     listSites: () => req("GET", "/sites"),
     createSite: (body) => req("POST", "/sites", body),

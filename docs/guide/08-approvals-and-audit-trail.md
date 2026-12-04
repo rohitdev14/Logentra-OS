@@ -78,6 +78,6 @@ The next route step appears for its assigned approver. An approved document lock
 
 - Site filters for approval routes use the API. The route editor has a document type filter.
 - **Work order id** accepts free text. Check the ID in **Work orders** before submitting.
-- Approval uses in-app queues. There is no email or chat notification.
+- Approval uses in-app queues and supports [email notifications](12-notifications.md) through configured rules. Chat notifications are planned.
 
 Next: [Documents and attachments](09-documents-and-attachments.md) · [Back to the guide](README.md)

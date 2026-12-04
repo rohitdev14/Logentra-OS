@@ -82,5 +82,9 @@ def _auto_work_order(db, event: ReadingOutOfRange):
 
 
 def register_core(bus: EventBus) -> None:
+    from logentra_server.notifications import fanout, registry
+
+    registry()
     bus.subscribe(DomainEvent, _webhook_outbox, name="webhooks.outbox")
     bus.subscribe(ReadingOutOfRange, _auto_work_order, name="workorders.auto_from_out_of_range")
+    bus.subscribe(DomainEvent, fanout, name="notifications.fanout")

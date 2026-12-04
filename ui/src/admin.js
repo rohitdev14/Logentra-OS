@@ -182,8 +182,10 @@
   }
   function profile() {
     return mount("admin-profile", `<section class="card"><h3>Change password</h3>${passwordForm(false)}</section>
-      <section class="card"><h3>API keys</h3><div data-key-list></div></section>`, host => {
+      <section class="card"><h3>API keys</h3><div data-key-list></div></section>
+      <section class="card"><h3>My notifications</h3><div data-notification-prefs></div></section>`, host => {
       bindPassword(host);
+      bindNotificationPrefs(host.querySelector("[data-notification-prefs]"));
       const list = host.querySelector("[data-key-list]");
       showKeys(list, global.Logbook.getState().me.id).catch(error => { list.textContent = error.message; });
     });
@@ -624,6 +626,238 @@
     refresh();
   }
 
+  async function bindNotificationPrefs(host) {
+    try {
+      const types = await api.notifications("GET", "prefs");
+      const fields = types.map(item => label(item.title, `<input type="checkbox" name="disabled"
+        value="${esc(item.key)}" ${item.disabled ? "checked" : ""} ${item.mandatory ? "disabled" : ""}>
+        ${item.mandatory ? "Required when a rule applies" : "Opt out"}`)).join("");
+      host.innerHTML = types.length ? form(fields, "Save preferences") : "<p>No notification preferences available.</p>";
+      if (!types.length) return;
+      const editor = host.querySelector("form");
+      bindForm(editor, async () => {
+        await api.notifications("PUT", "prefs", {disabled: new FormData(editor).getAll("disabled")});
+        global.Logbook._toast("Notification preferences saved.");
+      });
+    } catch (error) {
+      host.textContent = error.message;
+    }
+  }
+
+  function editNotificationChannel(channel, catalogue, refresh) {
+    const panel = dialog(channel ? "Edit channel" : "Add channel", form(
+      input("name", "Channel name", "text", channel?.name, "required") +
+      select("kind", "Channel kind", catalogue.map(kind => ({id: kind.key, name: kind.title})), channel?.kind) +
+      '<div data-channel-config></div>' +
+      label("Enabled", `<input type="checkbox" name="enabled" ${!channel || channel.enabled ? "checked" : ""}>`) +
+      (channel?.secret_managed ? "<p>Password managed by config.</p>" :
+        input("secret", channel?.has_secret ? "New password (optional)" : "Password (optional)", "password", "",
+          'autocomplete="new-password"')), channel ? "Save channel" : "Create channel"));
+    const editor = panel.querySelector("form");
+    const kind = editor.elements.kind;
+    kind.disabled = Boolean(channel);
+    const current = () => catalogue.find(item => item.key === (channel?.kind || kind.value));
+    function showFields() {
+      editor.querySelector("[data-channel-config]").innerHTML = (current()?.fields || []).map(field => {
+        const value = channel?.config[field.key] ?? field.default;
+        return field.options ? select("config_" + field.key, field.label,
+          field.options.map(option => ({id: option, name: option})), value) :
+          input("config_" + field.key, field.label, field.type || "text", value);
+      }).join("");
+    }
+    kind.onchange = showFields;
+    showFields();
+    bindForm(editor, async data => {
+      const config = Object.fromEntries(current().fields.map(field => [field.key, data["config_" + field.key]]));
+      const body = {name: data.name, kind: current().key, config, enabled: Boolean(data.enabled)};
+      if (data.secret) body.secret = data.secret;
+      await api.notifications(channel ? "PATCH" : "POST",
+        channel ? "channels/" + encodeURIComponent(channel.id) : "channels", body);
+      panel.close();
+      await refresh();
+    });
+  }
+
+  function testNotificationChannel(channel) {
+    const panel = dialog("Send test notification", form(
+      input("address", "Test recipient (optional)", "email"), "Send test"));
+    bindForm(panel.querySelector("form"), async ({address}) => {
+      await api.notifications("POST", "channels/" + encodeURIComponent(channel.id) + "/test", address ? {address} : {});
+      panel.close();
+      global.Logbook._toast("Test notification sent.");
+    });
+  }
+
+  async function loadNotificationChannels(host) {
+    const {items, catalogue} = await api.notifications("GET", "channels");
+    host.innerHTML = '<button type="button" class="btn" data-add-channel>Add channel</button>' +
+      table(["Name", "Kind", "Status", "Password", "Actions"], items.map(channel => [
+        esc(channel.name), esc(catalogue.find(type => type.key === channel.kind)?.title || channel.kind),
+        channel.enabled ? "Enabled" : "Disabled",
+        channel.secret_managed ? "Managed by config" : channel.has_secret ? "Set" : "Unset",
+        button("edit-channel", channel.id, "Edit channel") + " " +
+        (channel.enabled ? button("test-channel", channel.id, "Send test") + " " : "") +
+        button("remove-channel", channel.id, "Delete channel"),
+      ]), "No notification channels.");
+    const refresh = () => loadNotificationChannels(host);
+    host.querySelector("[data-add-channel]").onclick = () => editNotificationChannel(null, catalogue, refresh);
+    bindNotificationActions(host, items, {
+      editChannel: row => editNotificationChannel(row, catalogue, refresh),
+      testChannel: testNotificationChannel,
+      removeChannel: row => removeNotification("channels", row, "Delete this notification channel?", refresh),
+    });
+  }
+
+  function bindNotificationActions(host, rows, actions) {
+    host.querySelectorAll("button").forEach(control => {
+      for (const [action, run] of Object.entries(actions)) {
+        const row = rows.find(item => item.id === control.dataset[action]);
+        if (row) control.onclick = () => run(row);
+      }
+    });
+  }
+
+  async function removeNotification(resource, row, prompt, refresh) {
+    if (!confirmAction(prompt)) return;
+    try {
+      await api.notifications("DELETE", resource + "/" + encodeURIComponent(row.id));
+      await refresh();
+    } catch (error) {
+      global.Logbook._toast(error.message);
+    }
+  }
+
+  const dynamicTargets = [{id: "assignee", name: "Assignee or shift lead"}, {id: "submitter", name: "Submitter"},
+    {id: "escalation_role", name: "Escalation role"}];
+  const ruleAudiences = [{id: "role", name: "Role"}, {id: "user", name: "User"}, {id: "dynamic", name: "Dynamic target"}];
+
+  function editNotificationRule(rule, choices, types, sites, refresh) {
+    const panel = dialog(rule ? "Edit notification rule" : "Add notification rule", form(
+      select("type_key", "Notification type", [{id: "*", name: "All types"}, ...types], rule?.type_key, "Choose a type") +
+      select("channel_id", "Channel", choices.channels, rule?.channel_id, "Choose a channel") +
+      select("audience", "Audience", ruleAudiences, rule?.audience) +
+      select("target", "Target", [], "", "Choose a target") +
+      locationFields(sites, rule || {}) +
+      input("throttle_seconds", "Throttle (seconds, blank uses type default)", "number", rule?.throttle_seconds, 'min="0" max="2592000"') +
+      label("Enabled", `<input type="checkbox" name="enabled" ${!rule || rule.enabled ? "checked" : ""}>`),
+      rule ? "Save rule" : "Create rule"));
+    const editor = panel.querySelector("form");
+    bindLocation(editor, sites, "All areas");
+    const audience = editor.elements.audience;
+    const targets = {role: choices.roles, user: choices.users, dynamic: dynamicTargets};
+    const populate = value => { editor.elements.target.innerHTML = options(targets[audience.value], value, "Choose a target"); };
+    audience.onchange = () => populate("");
+    populate(rule?.target);
+    bindForm(editor, async data => {
+      data.site_id ||= null;
+      data.area_id ||= null;
+      data.throttle_seconds = data.throttle_seconds === "" ? null : Number(data.throttle_seconds);
+      data.enabled = Boolean(data.enabled);
+      await api.notifications(rule ? "PATCH" : "POST", rule ? "rules/" + encodeURIComponent(rule.id) : "rules", data);
+      panel.close();
+      await refresh();
+    });
+  }
+
+  async function loadNotificationRules(host, page = 1) {
+    const [choices, types, sites] = await Promise.all([
+      api.notifications("GET", "rules", undefined, {page}), api.notifications("GET", "types"), api.listSites(),
+    ]);
+    if (!choices.items.length && page > 1) return loadNotificationRules(host, page - 1);
+    const typeChoices = types.map(item => ({id: item.key, name: item.title}));
+    const name = (options, id, fallback) => options.find(row => row.id === id)?.name || fallback;
+    const targets = {role: choices.roles, user: choices.users, dynamic: dynamicTargets};
+    const refresh = (next = page) => loadNotificationRules(host, next).catch(error => global.Logbook._toast(error.message));
+    host.innerHTML = '<button type="button" class="btn" data-add-rule>Add rule</button>' +
+      table(["Notification type", "Channel", "Audience", "Site", "Area", "Status", "Actions"], choices.items.map(rule => {
+        const site = sites.find(item => item.id === rule.site_id);
+        return [
+          esc(name(typeChoices, rule.type_key, rule.type_key === "*" ? "All types" : rule.type_key)),
+          esc(name(choices.channels, rule.channel_id, rule.channel_id)),
+          esc(name(targets[rule.audience], rule.target, rule.target)), esc(site?.name || "All sites"),
+          esc(name(site?.areas || [], rule.area_id, "All areas")), rule.enabled ? "Enabled" : "Disabled",
+          button("edit-rule", rule.id, "Edit rule") + " " + button("remove-rule", rule.id, "Delete rule"),
+        ];
+      }), "No notification rules.") + `<div class="pager">${pager("notice-rules-page", choices)}</div>`;
+    host.querySelector("[data-add-rule]").onclick = () => editNotificationRule(null, choices, typeChoices, sites, refresh);
+    bindNotificationActions(host, choices.items, {
+      editRule: row => editNotificationRule(row, choices, typeChoices, sites, refresh),
+      removeRule: row => removeNotification("rules", row, "Delete this notification rule?", refresh),
+    });
+    bindPages(host, "notice-rules-page", refresh);
+  }
+
+  async function loadNotificationDeliveries(host) {
+    const choices = await api.notifications("GET", "rules", undefined, {page_size: 1});
+    const types = await api.notifications("GET", "types");
+    host.innerHTML = filters(select("type_key", "Notification type", types.map(type => ({id: type.key, name: type.title})), "", "Any type") +
+      select("state", "Delivery state", ["pending", "sending", "delivered", "dead", "skipped"].map(state => ({id: state, name: state})), "", "Any state") +
+      select("channel_id", "Channel", choices.channels, "", "Any channel") +
+      select("user_id", "User", choices.users, "", "Any user")) + '<div data-notice-history></div>';
+    const editor = host.querySelector("form");
+    const results = host.querySelector("[data-notice-history]");
+    let applied = {};
+    let request = 0;
+    async function load(page) {
+      const current = ++request;
+      try {
+        const data = await api.notifications("GET", "deliveries", undefined, {...applied, page});
+        if (current !== request) return;
+        if (!data.items.length && page > 1) return load(page - 1);
+        report(editor.querySelector(".form-error"), "");
+        results.innerHTML = table(["Created (UTC)", "Subject", "Target", "State", "Reason", "Attempts", "Suppressed", ""],
+          data.items.map(row => [
+            ...[new Date(row.created_at * 1000).toISOString(), row.subject, row.target, row.state, row.error,
+              row.attempts, row.suppressed_count].map(esc),
+            row.can_replay ? button("replay-notice", row.id, "Replay") : "",
+          ]), "No notification deliveries.") + `<div class="pager">${pager("notice-history-page", data)}</div>`;
+        bindNotificationActions(results, data.items, {replayNotice: row => {
+          const panel = dialog("Replay notification", form(input("reason", "Reason", "text", "", 'required maxlength="500"'), "Queue replay"));
+          bindForm(panel.querySelector("form"), async ({reason}) => {
+            await api.notifications("POST", "deliveries/" + encodeURIComponent(row.id) + "/replay", {reason: reason.trim()});
+            panel.close();
+            await load(page);
+          });
+        }});
+        bindPages(results, "notice-history-page", load);
+      } catch (error) {
+        if (current === request) report(editor.querySelector(".form-error"), error.message);
+      }
+    }
+    bindForm(editor, () => { applied = entries(editor); return load(1); });
+    await load(1);
+  }
+
+  function viewNotifications() {
+    const me = global.Logbook.getState().me;
+    const tabs = [];
+    if (!me?.site_id && !me?.area_id) {
+      if (global.LogbookV4.can("settings.manage")) tabs.push(["Channels", loadNotificationChannels]);
+      if (global.LogbookV4.can("webhooks.manage")) {
+        tabs.push(["Rules", loadNotificationRules], ["Delivery log", loadNotificationDeliveries]);
+      }
+    }
+    if (!tabs.length) return "<h2>Notifications</h2><p>Notification administration requires installation-wide access.</p>";
+    return mount("admin-notifications", `<h2>Notifications</h2><div class="row" aria-label="Notification settings">
+      ${tabs.map(([name], index) => button("notice-tab", index, name)).join(" ")}</div>
+      <section class="card" data-notice-tab-content></section>`, root => {
+      const content = root.querySelector("[data-notice-tab-content]");
+      function activate(index) {
+        root.querySelectorAll("[data-notice-tab]").forEach((control, i) => {
+          control.setAttribute("aria-pressed", String(i === index));
+        });
+        const host = document.createElement("div");
+        host.textContent = "Loading…";
+        content.replaceChildren(host);
+        tabs[index][1](host).catch(error => { host.textContent = error.message; });
+      }
+      root.querySelectorAll("[data-notice-tab]").forEach(control => {
+        control.onclick = () => activate(Number(control.dataset.noticeTab));
+      });
+      activate(0);
+    });
+  }
+
   global.LogentraAdmin = { table, pager, form, filters, locationFields, bindLocation, secretDialog, confirmAction,
-    viewUsers, viewAudit, viewIntegrations, bindAreas, editEquipmentLocation, profile, requirePasswordChange };
+    viewUsers, viewAudit, viewIntegrations, viewNotifications, bindAreas, editEquipmentLocation, profile, requirePasswordChange };
 })(window);

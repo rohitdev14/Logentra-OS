@@ -85,7 +85,7 @@ def test_delivery_filters_replay_and_health(client):
         assert response.status_code == expected, response.text
     assert client.post(f"{path}/northbrook-delivery-4/replay", json={"reason": "   "}).status_code == 422
     health = client.get("/api/integrations/health").json()
-    assert set(health) == {"mqtt_enabled", "mqtt_connected", "delivery_worker", "deliveries"}
+    assert set(health) == {"mqtt_enabled", "mqtt_connected", "delivery_worker", "deliveries", "notifications"}
     assert health["deliveries"] == {"dead": 3, "delivered": 1, "pending": 1}
 
 

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from logentra_server.bus import EventBus
     from logentra_server.config import Settings
     from logentra_server.jobs import JobFactory
+    from logentra_server.notifications import NotificationChannel, NotificationType
     from logentra_server.route_policies import RoutePolicy
     from logentra_server.storage import Storage
 
@@ -60,6 +61,8 @@ class ModuleManifest:
     nav: tuple[NavSlot, ...] = ()
     assets_path: Path | None = None
     script: str | None = None
+    notification_types: tuple[NotificationType, ...] = ()
+    notification_channels: tuple[NotificationChannel, ...] = ()
 
     @property
     def api_prefix(self) -> str:

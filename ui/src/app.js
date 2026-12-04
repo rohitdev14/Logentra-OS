@@ -247,6 +247,7 @@
       throw new Error("Sign in with the previous account to retain its edits.");
     }
     await loadStore();
+    await openNotificationLink();
   }
 
   async function deleteCatalog(kind, id, after) {
@@ -1088,7 +1089,10 @@
       trends: viewTrends, import: viewImport, backup: viewBackup
     };
     if (v4 && v4.views) Object.assign(views, v4.views);
-    if (window.LogentraAdmin) views.integrations = window.LogentraAdmin.viewIntegrations;
+    if (window.LogentraAdmin) {
+      views.integrations = window.LogentraAdmin.viewIntegrations;
+      views.notifications = window.LogentraAdmin.viewNotifications;
+    }
     Object.assign(views, window.LogentraQR?.views || {}, window.LogentraShifts?.views || {});
     window.LogentraModules.mount(state.modules, views, renderSoon);
     const groupMap = { handoverDetail: "handover", shiftHistory: "shiftLog", qrTags: "equipment", recordEdit: "records", woDetail: "workorders", woNew: "workorders", woRules: "workorders", approvalDetail: "approvals" };
@@ -1111,6 +1115,8 @@
       if (integrations && (state.me?.site_id || state.me?.area_id)) {
         integrations.hidden = true;
         integrations.style.display = "none";
+        const notifications = document.querySelector('nav [data-view="notifications"]');
+        if (notifications) notifications.style.display = "none";
       }
       v4.bindFilters();
     }
@@ -2751,6 +2757,17 @@
     }
   });
 
+  let notificationLink = new URLSearchParams(window.location.search).get("view");
+  async function openNotificationLink() {
+    const permissions = {workorders: "workorders.read", records: "records.read", approvals: "documents.read",
+      handover: "handover.act", logbook: "readings.read", equipment: "equipment.read"};
+    const target = notificationLink;
+    notificationLink = null;
+    if (!Object.hasOwn(permissions, target) || !window.LogbookV4?.can(permissions[target])) return;
+    ui.view = target;
+    await window.LogbookV4.beforeView(target, ui);
+  }
+
   async function init() {
     const v4 = window.LogbookV4;
     if (v4 && v4.maybeRequireLogin) {
@@ -2759,6 +2776,7 @@
     }
     try {
       state = await loadStore();
+      await openNotificationLink();
     } catch (err) {
       if (v4) v4.showLogin(err.message || "Please sign in.");
       return;

@@ -1107,3 +1107,113 @@ def test_integrations_areas_and_equipment_location(tmp_path, unused_tcp_port):
             assert not errors
     finally:
         server.should_exit = True
+
+
+def test_notification_admin_and_preferences(tmp_path, unused_tcp_port, monkeypatch):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    sent = []
+
+    class StubSMTP:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def starttls(self, **_kwargs):
+            pass
+
+        def send_message(self, message):
+            sent.append(message)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("logentra_server.notifications.email.smtplib.SMTP", StubSMTP)
+    server = _start_server(
+        tmp_path / "notifications.db", unused_tcp_port, auth_mode="users",
+        bootstrap_admin_username="admin", bootstrap_admin_password="adminpass1", role="web",
+    )
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            token = api.post("/api/auth/login", json={"username": "admin", "password": "adminpass1"}).json()["token"]
+            api.headers["Authorization"] = f"Bearer {token}"
+            for role in ("technician", "supervisor"):
+                response = api.post("/api/users", json={
+                    "username": role, "role": role, "password": "northbrook-pass",
+                })
+                assert response.status_code == 201, response.text
+
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+
+                def sign_in(username, password="northbrook-pass"):
+                    page.locator("#login-user").fill(username)
+                    page.locator("#login-pass").fill(password)
+                    page.get_by_role("button", name="Sign in", exact=True).click()
+                    expect(page.locator("#login-gate")).to_be_hidden()
+
+                page.goto(url)
+                sign_in("admin", "adminpass1")
+                page.get_by_role("button", name="Notifications", exact=True).click()
+                admin = page.locator("#admin-notifications")
+                admin.get_by_role("button", name="Add channel").click()
+                editor = page.get_by_role("dialog", name="Add channel")
+                editor.get_by_label("Channel name").fill("Northbrook email")
+                editor.get_by_label("SMTP host").fill("relay.northbrook.example")
+                editor.get_by_label("From address").fill("logbook@northbrook.example")
+                editor.get_by_label("Password (optional)").fill("fictional-example")
+                editor.get_by_role("button", name="Create channel").click()
+                row = admin.get_by_role("row").filter(has_text="Northbrook email")
+                expect(row).to_contain_text("Set")
+                row.get_by_role("button", name="Send test").click()
+                sender = page.get_by_role("dialog", name="Send test notification")
+                sender.get_by_label("Test recipient (optional)").fill("operator@northbrook.example")
+                sender.get_by_role("button", name="Send test").click()
+                expect(sender).to_have_count(0)
+                assert len(sent) == 1
+
+                row.get_by_role("button", name="Edit channel").click()
+                editor = page.get_by_role("dialog", name="Edit channel")
+                expect(editor.get_by_label("New password (optional)")).to_have_value("")
+                editor.get_by_role("button", name="Close").click()
+
+                admin.get_by_role("button", name="Rules", exact=True).click()
+                admin.get_by_role("button", name="Add rule").click()
+                editor = page.get_by_role("dialog", name="Add notification rule")
+                editor.get_by_label("Notification type").select_option(label="Work order created")
+                editor.get_by_label("Channel", exact=True).select_option(label="Northbrook email")
+                editor.get_by_label("Audience").select_option(label="User")
+                editor.get_by_label("Target").select_option(label="technician")
+                editor.get_by_role("button", name="Create rule").click()
+                expect(admin.get_by_role("row").filter(has_text="Work order created")).to_be_visible()
+
+                assert api.post("/api/work-orders", json={"title": "Inspect P-101"}).status_code == 201
+                admin.get_by_role("button", name="Delivery log").click()
+                expect(admin.get_by_text("Missing or invalid email")).to_be_visible()
+
+                page.locator("#logout-btn").click()
+                sign_in("supervisor")
+                page.get_by_role("button", name="Notifications", exact=True).click()
+                expect(admin.get_by_role("button", name="Rules", exact=True)).to_be_visible()
+                expect(admin.get_by_role("button", name="Channels", exact=True)).to_have_count(0)
+                admin.get_by_role("button", name="Delivery log").click()
+                expect(admin.get_by_text("Missing or invalid email")).to_be_visible()
+
+                page.locator("#logout-btn").click()
+                sign_in("technician")
+                expect(page.get_by_role("button", name="Notifications", exact=True)).to_have_count(0)
+                page.get_by_role("button", name="Profile", exact=True).click()
+                prefs = page.locator("[data-notification-prefs]")
+                prefs.get_by_label("Work order created", exact=False).check()
+                prefs.get_by_role("button", name="Save preferences").click()
+                expect(page.get_by_text("Notification preferences saved.")).to_be_visible()
+                page.reload()
+                page.get_by_role("button", name="Profile", exact=True).click()
+                expect(prefs.get_by_label("Work order created", exact=False)).to_be_checked()
+    finally:
+        server.should_exit = True

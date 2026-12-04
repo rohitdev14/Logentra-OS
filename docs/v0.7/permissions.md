@@ -83,6 +83,22 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | PUT | `/api/logs/{entry_id}/annotations/{parameter}` | object | `reading.put_log_annotation`, `annotations.write`, scoped |
 | POST | `/api/migrate/v2` | authenticated | `settings.manage`, unscoped |
 | POST | `/api/migrate/v2/file` | authenticated | `settings.manage`, unscoped |
+| GET | `/api/notifications/channels` | authenticated | `settings.manage`, unscoped |
+| POST | `/api/notifications/channels` | authenticated | `settings.manage`, unscoped |
+| DELETE | `/api/notifications/channels/{cid}` | authenticated | `settings.manage`, unscoped |
+| GET | `/api/notifications/channels/{cid}` | authenticated | `settings.manage`, unscoped |
+| PATCH | `/api/notifications/channels/{cid}` | authenticated | `settings.manage`, unscoped |
+| POST | `/api/notifications/channels/{cid}/test` | authenticated | `settings.manage`, unscoped |
+| GET | `/api/notifications/deliveries` | authenticated | `webhooks.manage`, unscoped |
+| POST | `/api/notifications/deliveries/{did}/replay` | authenticated | `webhooks.manage`, unscoped |
+| GET | `/api/notifications/prefs` | authenticated | scoped, browser user session required |
+| PUT | `/api/notifications/prefs` | authenticated | scoped, browser user session required |
+| GET | `/api/notifications/rules` | authenticated | `webhooks.manage`, unscoped |
+| POST | `/api/notifications/rules` | authenticated | `webhooks.manage`, unscoped |
+| DELETE | `/api/notifications/rules/{rid}` | authenticated | `webhooks.manage`, unscoped |
+| GET | `/api/notifications/rules/{rid}` | authenticated | `webhooks.manage`, unscoped |
+| PATCH | `/api/notifications/rules/{rid}` | authenticated | `webhooks.manage`, unscoped |
+| GET | `/api/notifications/types` | authenticated | scoped |
 | GET | `/api/pm_schedules/calendar` | authenticated | `pm.read`, scoped |
 | GET | `/api/pm_schedules/options` | authenticated | `pm.write`, scoped |
 | GET | `/api/pm_schedules/plans` | authenticated | `pm.read`, scoped |

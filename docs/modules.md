@@ -94,3 +94,21 @@ can open the new cycle.
 
 Use Print on the month calendar for a browser print view. The temporary-repair
 and due-date register follows.
+
+
+## Notification types and channels
+
+A module can register `notification_types` and `notification_channels` in its
+`ModuleManifest`. The registries close with the event bus. Use a unique,
+module-prefixed type key and declare the event classes, permission, and
+default throttle in a `NotificationType`. Its `build(db, event)` returns a
+`Draft` with a subject, declared fact lines, site and area, a relative link and
+a stable dedupe key. Add recipient hints such as `assignee` when available.
+Use `notifications.notify(db, type_key, draft)` through the
+`logentra_server.notifications` package for sources outside the event bus.
+
+A `NotificationChannel` declares the public configuration fields, validates
+configuration, resolves the destination from the user, and sends a rendered
+message. Keep credentials in the separate write-only secret argument. Avoid
+network calls in event builders and recipient resolution. Installs need a
+configured rule before a registered type sends any message.

@@ -87,6 +87,15 @@ def matrix(tmp_path_factory):
                                events='["out_of_range"]', created_at=timestamp))
         db.add(WebhookDelivery(id="matrix-delivery", webhook_id="matrix-webhook",
                                event="out_of_range", created_at=timestamp))
+        from logentra_server.notifications.models import Channel, Rule, Delivery
+
+        db.add(Channel(id="matrix-channel", kind="email", name="Matrix SMTP", enabled=0,
+                       config='{"host":"northbrook.example","from_address":"operator@northbrook.example"}'))
+        db.flush()
+        db.add(Rule(id="matrix-notice-rule", channel_id="matrix-channel", type_key="*", audience="role",
+                    target=roles["technician"].id, enabled=1))
+        db.add(Delivery(id="matrix-notice-delivery", channel_id="matrix-channel", type_key="out_of_range",
+                        state="dead", target="", subject="Reading", body="", html="", dedupe_key="", created_at=0))
         db.add(AutoWorkOrderRule(id="matrix-rule", created_at=timestamp, updated_at=timestamp))
         db.add(ShiftDefinition(id="matrix-definition", pattern_id="matrix-pattern", code="A", name="Shift A",
                                start_time="00:00", duration_minutes=480))
@@ -206,6 +215,8 @@ def route_values(template, actor, phones, objects):
     )
     if "/areas/{aid}" in template:
         ids["sid"], ids["aid"] = SITE, OWN_AREA
+    if "/notifications/" in template:
+        ids.update(cid="matrix-channel", rid="matrix-notice-rule", did="matrix-notice-delivery")
     if "/roles/" in template:
         ids["rid"] = ids["role"]
     if "/approval-routes/" in template:

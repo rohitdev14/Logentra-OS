@@ -139,7 +139,7 @@ The background job runs with server role `all` or `worker`. It sends a sign-off 
 
 - The demo starts without shift patterns, crews or roster entries. Add them with the exercise above.
 - Handovers open from the roster. There is no manual new-handover action.
-- Email and chat notifications are on the roadmap. Use the **Handover** menu count for in-app notices. The server **Dashboard** does not show the handover notices panel.
+- Chat notifications are planned. Set up email for reminders and escalations in [Notifications](12-notifications.md). Use the **Handover** menu count for in-app notices.
 - **Coming later** lists a second escalation level, overdue sign-off escalation and per-area timer overrides.
 
 Next: [Work orders](06-work-orders.md) · [Back to the guide](README.md)

@@ -1,0 +1,34 @@
+# Notifications
+
+Logentra OS can email users about selected readings, work orders, approvals and shift handovers. New installations start without notification rules. Emails are queued after a matching event is saved.
+
+## Set up an email channel
+
+1. Open **Notifications** in the **Admin** navigation and select **Channels**.
+2. Select **Add channel** and choose **Email**.
+3. Enter the SMTP host, port, TLS mode, From address and any credentials your relay requires. Use STARTTLS or SSL when your relay supports it.
+4. Select **Create channel**, then use **Send test**. Enter a test recipient or leave it blank to use the email on your account.
+
+Channel settings require installation-wide `settings.manage` access. The stored SMTP password is write-only and is not encrypted at rest. Set `LOGENTRA_SMTP_PASSWORD` to supply the password from the server environment. `LOGBOOK_SMTP_PASSWORD` is the fallback name. An environment password takes precedence over the stored value. The app shows **Managed by config** when an environment password is active.
+
+## Choose who receives notifications
+
+1. In **Notifications**, select **Rules**, then **Add rule**.
+2. Choose a notification type and a channel.
+3. Set the audience to a role, a user, or a dynamic target such as the work-order assignee or record submitter.
+4. Choose a site and area for the rule if needed. Each recipient must have access to the event’s location and permission to read it.
+5. Leave the throttle blank to use the type default. Out-of-range readings are grouped by equipment and parameter for 60 minutes by default.
+
+Rules and delivery history require installation-wide `webhooks.manage` access. Enter the recipient’s email in **Users & roles**. A missing or invalid email produces a **skipped** delivery with a reason. Set the QR server address in **Settings** to include links back to the app.
+
+## Set your preferences
+
+Open **Profile** and find **My notifications**. Select the notification types you want to opt out of and choose **Save preferences**. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.
+
+## Check delivery history
+
+Open **Delivery log** to filter by notification type, state, channel or user. Temporary connection and SMTP errors can be retried automatically. Dead deliveries with an enabled channel can be replayed up to three times. Enter a reason when you choose **Replay**.
+
+The worker removes delivered rows after 30 days and dead or skipped rows after 90 days. Demo mode never queues or sends email, including test sends.
+
+[Back to the guide](README.md)
