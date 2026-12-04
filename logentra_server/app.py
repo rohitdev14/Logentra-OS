@@ -789,9 +789,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             q = q.filter(AuditLog.ts >= since.isoformat())
         if until and until != date.max:
             q = q.filter(AuditLog.ts < (until + timedelta(days=1)).isoformat())
+        total = count_rows(q, AuditLog.id) if page is not None else 0
         if page is not None:
             page, page_size = clamp_page(page, page_size)
-            total = q.count()
             q = q.offset((page - 1) * page_size).limit(page_size)
         else:
             q = q.limit(limit)
