@@ -171,12 +171,12 @@
 
   function viewSettings() {
     const me = window.Logbook.getState().me;
-    return `<h2>Settings</h2><section class="card"><h3>QR server address</h3>
+    return `<h2>Settings</h2>${window.LogbookV4.can("settings.manage") ? `<section class="card"><h3>QR server address</h3>
       <form id="qr-url-form"><label class="fld"><span>Public server URL</span>
       <input type="url" name="publicUrl" placeholder="http://logbook.plant.local" maxlength="500"></label>
       <p>Use a hostname that phones on your network can reach.</p>
       <p id="qr-url-warning" hidden>Changing this address can prevent previously printed labels from opening.</p>
-      <p id="qr-settings-feedback" role="status"></p><button class="btn btn-primary" disabled>Save address</button></form></section>
+      <p id="qr-settings-feedback" role="status"></p><button class="btn btn-primary" disabled>Save address</button></form></section>` : ""}
       ${window.LogbookV4.can("users.manage") && !me?.site_id && !me?.area_id ? '<section class="card"><h3>Sites</h3><div id="site-settings"></div></section>' : ""}`;
   }
 
@@ -401,7 +401,8 @@
         else bindReadingPhotos();
       }
       if (view === "settings") {
-        bindSettings(document.getElementById("qr-url-form"));
+        const qrForm = document.getElementById("qr-url-form");
+        if (qrForm) bindSettings(qrForm);
         const host = document.getElementById("site-settings");
         if (host) bindSites(host, window.Logbook._ui.siteSettingsId ?? window.Logbook.getState().me?.site_id ?? undefined);
       }

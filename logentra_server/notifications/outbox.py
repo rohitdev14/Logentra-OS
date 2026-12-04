@@ -4,6 +4,8 @@ import logging
 import smtplib
 import threading
 import time
+from dataclasses import replace
+from datetime import datetime, timezone
 
 from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -71,19 +73,26 @@ def enqueue(db, definition: NotificationType, draft: Draft) -> int:
         for user in _recipients(db, rule, draft):
             if not allowed(user, definition, draft.site_id, draft.area_id) or opted_out(db, user.id, definition):
                 continue
-            if throttle and draft.dedupe_key:
-                prior = (db.query(Delivery).filter_by(rule_id=rule.id, user_id=user.id, type_key=definition.key,
-                                                     dedupe_key=draft.dedupe_key)
-                         .filter(Delivery.created_at >= now - throttle)
-                         .order_by(Delivery.created_at.desc(), Delivery.id.desc()).first())
+            delivery_message = message
+            if (throttle or definition.key == "out_of_range") and draft.dedupe_key:
+                history = db.query(Delivery).filter_by(rule_id=rule.id, user_id=user.id, type_key=definition.key,
+                                                       dedupe_key=draft.dedupe_key)
+                if definition.key != "out_of_range":
+                    history = history.filter(Delivery.created_at >= now - throttle)
+                prior = history.order_by(Delivery.created_at.desc(), Delivery.id.desc()).first()
                 if prior is not None:
-                    prior.suppressed_count += 1
-                    continue
+                    if throttle and prior.created_at >= now - throttle:
+                        prior.suppressed_count += 1
+                        continue
+                    if definition.key == "out_of_range" and prior.suppressed_count:
+                        since = datetime.fromtimestamp(prior.created_at, timezone.utc).strftime("%H:%M")
+                        summary = f"{prior.suppressed_count} similar since {since} UTC"
+                        delivery_message = render(db, replace(draft, facts=(*draft.facts, summary)))
             target = transport.destination(user)
             db.add(Delivery(
                 id=uid("ntf"), rule_id=rule.id, channel_id=channel.id, user_id=user.id,
                 site_id=draft.site_id, area_id=draft.area_id, type_key=definition.key,
-                target=target or "", subject=message.subject, body=message.body, html=message.html,
+                target=target or "", subject=delivery_message.subject, body=delivery_message.body, html=delivery_message.html,
                 dedupe_key=draft.dedupe_key, created_at=now,
                 available_at=now if target else None, finished_at=None if target else now,
                 state="pending" if target else "skipped", error=None if target else transport.missing_target,

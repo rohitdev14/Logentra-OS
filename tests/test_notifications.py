@@ -89,6 +89,17 @@ def test_recipient_scope_permissions_prefs_and_throttle(notices):
     assert readings[allowed["id"]]["suppressed_count"] == 1
     assert readings[missing["id"]]["state"] == "skipped"
     assert "email" in readings[missing["id"]]["error"]
+    with notices.app.state.SessionLocal.begin() as db:
+        previous = db.get(Delivery, readings[allowed["id"]]["id"])
+        previous.created_at = 1767261720  # 2026-01-01 10:02 UTC
+        get_bus().publish(db, event)
+    with notices.app.state.SessionLocal() as db:
+        previous = db.get(Delivery, readings[allowed["id"]]["id"])
+        follow_up = db.query(Delivery).filter_by(user_id=allowed["id"], type_key="out_of_range").filter(
+            Delivery.id != previous.id).one()
+        assert previous.suppressed_count == 1 and "similar since" not in previous.body
+        assert "1 similar since 10:02 UTC" in follow_up.body
+        assert "1 similar since 10:02 UTC" in follow_up.html
     escalation = {row["user_id"] for row in rows(notices, type_key="handover.escalated")}
     assert opted["id"] in escalation
     assert outside["id"] not in escalation and denied["id"] not in escalation
@@ -238,3 +249,62 @@ def test_notifications_migration(database_url):
             assert "must_change_password" in {column["name"] for column in inspect(connection).get_columns("users")}
     finally:
         engine.dispose()
+
+
+def test_notification_rule_prevents_location_deletion_and_digest(notices):
+    cid = channel(notices)["id"]
+    operator = user(notices, "operator")
+    site = notices.post("/api/sites", json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]}).json()
+    area = site["areas"][0]
+    site_path = f"/api/sites/{site['id']}"
+    area_path = f"{site_path}/areas/{area['id']}"
+    assert notices.post(BASE + "/rules", json={
+        "channel_id": cid, "type_key": "*", "audience": "user", "target": operator["id"], "mode": "digest",
+    }).status_code == 422
+    location_rule = rule(notices, cid, "*", "user", operator["id"], site_id=site["id"], area_id=area["id"])
+    for path in (area_path, site_path):
+        conflict = notices.delete(path)
+        assert conflict.status_code == 409 and "notification rules" in conflict.json()["detail"]
+    # An area reference blocks its site even if an old rule has no site_id.
+    from logentra_server.notifications.models import Rule
+    with notices.app.state.SessionLocal.begin() as db:
+        db.get(Rule, location_rule["id"]).site_id = None
+    conflict = notices.delete(site_path)
+    assert conflict.status_code == 409 and "notification rules" in conflict.json()["detail"]
+    rule_path = BASE + "/rules/" + location_rule["id"]
+    assert notices.patch(rule_path, json={"mode": "digest"}).status_code == 422
+    assert notices.delete(rule_path).status_code == 200
+    assert notices.delete(area_path).status_code == 200
+    site_rule = rule(notices, cid, "*", "user", operator["id"], site_id=site["id"])
+    conflict = notices.delete(site_path)
+    assert conflict.status_code == 409 and "notification rules" in conflict.json()["detail"]
+    assert notices.delete(BASE + "/rules/" + site_rule["id"]).status_code == 200
+    assert notices.delete(site_path).status_code == 200
+
+
+def test_delivery_target_requires_users_manage(settings):
+    settings.auth_mode = "users"
+    settings.bootstrap_admin_username = "admin"
+    settings.bootstrap_admin_password = "northbrook-admin"
+    settings.role = "web"
+    app = create_app(settings)
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
+        def login(name, password):
+            response = client.post("/api/auth/login", json={"username": name, "password": password})
+            assert response.status_code == 200, response.text
+            return {"Authorization": "Bearer " + response.json()["token"]}
+
+        admin = login("admin", "northbrook-admin")
+        client.headers.update(admin)
+        supervisor = user(client, "pump-supervisor", role="supervisor")
+        cid = channel(client)["id"]
+        rule(client, cid, "workorder.created", "user", supervisor["id"])
+        with app.state.SessionLocal.begin() as db:
+            assert notify(db, "workorder.created", Draft("Inspect P-101", (), "inspection")) == 1
+        target = rows(client)[0]
+        assert target["target"] == supervisor["email"]
+        client.headers.update(login("pump-supervisor", "northbrook-test-pass"))
+        masked = rows(client)[0]
+        assert "target" not in masked and masked["user_id"] == supervisor["id"]
+        users = client.get(BASE + "/rules").json()["users"]
+        assert {"id": supervisor["id"], "name": supervisor["username"]} in users

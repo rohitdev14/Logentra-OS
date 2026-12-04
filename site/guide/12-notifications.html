@@ -29,7 +29,7 @@
 <ol>
 <li>Open <strong>Notifications</strong> in the <strong>Admin</strong> navigation and select <strong>Channels</strong>.</li>
 <li>Select <strong>Add channel</strong> and choose <strong>Email</strong>.</li>
-<li>Enter the SMTP host, port, TLS mode, From address and any credentials your relay requires. Use STARTTLS or SSL when your relay supports it.</li>
+<li>Enter the SMTP host, port, TLS mode, From address and any credentials your relay requires. Use STARTTLS or SSL when your relay supports it. SMTP authentication with TLS set to <code>none</code> sends the password in clear text.</li>
 <li>Select <strong>Create channel</strong>, then use <strong>Send test</strong>. Enter a test recipient or leave it blank to use the email on your account.</li>
 </ol>
 <p>Channel settings require installation-wide <code>settings.manage</code> access. The stored SMTP password is write-only and is not encrypted at rest. Set <code>LOGENTRA_SMTP_PASSWORD</code> to supply the password from the server environment. <code>LOGBOOK_SMTP_PASSWORD</code> is the fallback name. An environment password takes precedence over the stored value. The app shows <strong>Managed by config</strong> when an environment password is active.</p>
@@ -41,7 +41,7 @@
 <li>Choose a site and area for the rule if needed. Each recipient must have access to the event’s location and permission to read it.</li>
 <li>Leave the throttle blank to use the type default. Out-of-range readings are grouped by equipment and parameter for 60 minutes by default.</li>
 </ol>
-<p>Rules and delivery history require installation-wide <code>webhooks.manage</code> access. Enter the recipient’s email in <strong>Users &amp; roles</strong>. A missing or invalid email produces a <strong>skipped</strong> delivery with a reason. Set the QR server address in <strong>Settings</strong> to include links back to the app.</p>
+<p>Rules and delivery history require installation-wide <code>webhooks.manage</code> access. Enter the recipient’s email in <strong>Users &amp; roles</strong>. A missing or invalid email produces a <strong>skipped</strong> delivery with a reason. Set the QR server address in <strong>Settings</strong> to include links back to the app. A notification link can open the matching view after sign-in if you have permission to use it.</p>
 <h3 id="set-your-preferences">Set your preferences</h3>
 <p>Open <strong>Profile</strong> and find <strong>My notifications</strong>. Select the notification types you want to opt out of and choose <strong>Save preferences</strong>. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.</p>
 <h3 id="check-delivery-history">Check delivery history</h3>

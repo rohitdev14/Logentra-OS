@@ -596,6 +596,17 @@ def test_meter_migration_batch_and_close(database_url, settings, monkeypatch):
         assert not after["due"] and not after["overdue"]
 
 
+
+def test_plan_sort_uses_pending_meter_due_then_calendar_due(pm_app):
+    ensure_meter_point(pm_app)
+    with browser(pm_app) as client:
+        calendar = create_plan(client)
+        meter = add_meter_plan(client)
+        # A pending meter occurrence has a timestamp, although its plan has no calendar due date.
+        ingest(pm_app, sample(490, 1))
+        rows = client.get(PATH + "/plans").json()["plans"]
+        assert [row["id"] for row in rows] == [meter["id"], calendar["id"]]
+
 def test_meter_respects_open_occurrence_with_a_link(pm_app):
     ensure_meter_point(pm_app)
     with browser(pm_app) as client:

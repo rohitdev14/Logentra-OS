@@ -270,7 +270,7 @@ def build_router(get_db, get_principal, settings):
         return {"ok": True}
 
     @router.get("/deliveries")
-    def list_deliveries(db=Depends(get_db), _principal=Depends(rule_admin), page: int = 1, page_size: int = 20,
+    def list_deliveries(db=Depends(get_db), principal=Depends(rule_admin), page: int = 1, page_size: int = 20,
                         type_key: str | None = None, state: str | None = None,
                         channel_id: str | None = None, user_id: str | None = None):
         page, page_size = clamp_page(page, page_size)
@@ -281,7 +281,7 @@ def build_router(get_db, get_principal, settings):
                 query = query.filter(field == value)
         rows = query.order_by(Delivery.created_at.desc(), Delivery.id.desc()).offset((page - 1) * page_size).limit(page_size)
         items = [{"id": row.id, "channel_id": row.channel_id, "user_id": row.user_id, "type_key": row.type_key,
-                  "target": row.target, "subject": row.subject, "state": row.state, "error": row.error,
+                  **({"target": row.target} if principal.can("users.manage") else {}), "subject": row.subject, "state": row.state, "error": row.error,
                   "attempts": row.attempts, "suppressed_count": row.suppressed_count, "replays": row.replays,
                   "created_at": row.created_at, "can_replay": bool(enabled and row.state == "dead" and row.replays < 3)}
                  for row, enabled in rows]

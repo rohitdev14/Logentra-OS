@@ -807,7 +807,7 @@
         report(editor.querySelector(".form-error"), "");
         results.innerHTML = table(["Created (UTC)", "Subject", "Target", "State", "Reason", "Attempts", "Suppressed", ""],
           data.items.map(row => [
-            ...[new Date(row.created_at * 1000).toISOString(), row.subject, row.target, row.state, row.error,
+            ...[new Date(row.created_at * 1000).toISOString(), row.subject, row.target || (row.user_id && choices.users.find(user => user.id === row.user_id)?.name) || "—", row.state, row.error,
               row.attempts, row.suppressed_count].map(esc),
             row.can_replay ? button("replay-notice", row.id, "Replay") : "",
           ]), "No notification deliveries.") + `<div class="pager">${pager("notice-history-page", data)}</div>`;

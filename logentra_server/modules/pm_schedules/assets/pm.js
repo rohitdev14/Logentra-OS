@@ -106,10 +106,10 @@
       </fieldset>
       <fieldset class="grid-2" data-pm-fields="meter">
         <div><label for="pm-meter_parameter">Meter parameter</label><select id="pm-meter_parameter" name="meter_parameter" required></select></div>
-        <label>Meter interval <input name="meter_interval" type="number" min="0" step="any" required value="${escape(plan.meter_interval)}"></label>
+        <label>Meter interval <input name="meter_interval" type="number" min="${Number.MIN_VALUE}" step="any" required value="${escape(plan.meter_interval)}"></label>
         <label>Next due reading <input name="meter_next_due" type="number" step="any" required value="${escape(plan.meter_next_due)}"></label>
         <label>Meter lead <input name="meter_lead" type="number" min="0" step="any" required value="${escape(plan.meter_lead ?? 0)}"></label>
-        <label>Rollover value <input name="meter_rollover" type="number" min="0" step="any" value="${escape(plan.meter_rollover)}"></label>
+        <label>Rollover value <input name="meter_rollover" type="number" min="${Number.MIN_VALUE}" step="any" value="${escape(plan.meter_rollover)}"></label>
       </fieldset>
       <label><input name="active" type="checkbox" ${plan.active !== false ? "checked" : ""}> Active</label>
       <button type="submit" class="btn btn-primary">Save plan</button>

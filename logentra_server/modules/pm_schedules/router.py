@@ -164,7 +164,7 @@ def build_router(get_db, get_principal, settings, storage):
             query = query.filter(or_(Plan.active == 0, Plan.equipment_id.is_(None)))
         now = service.clock()
         entries = query.add_columns(pending.c.due_at, threshold_opened()).order_by(
-            Plan.next_due_at.nulls_last(), Plan.id,
+            func.coalesce(pending.c.due_at, Plan.next_due_at).nulls_last(), Plan.id,
         ).all()
         context = meter_context(db, (plan for plan, _, _ in entries))
         rows = (plan_dict(db, plan, earliest, now, context, opened) for plan, earliest, opened in entries)

@@ -129,6 +129,44 @@ def test_areas_and_equipment_location(area_client):
     blocked = client.delete(endpoint)
     assert blocked.status_code == 409 and "users" in blocked.json()["detail"]
     assert client.patch(f"/api/users/{user['id']}", json={"site_id": None, "area_id": None}).status_code == 200
+    from logentra_server.models import Document
+    from logentra_server.shift_models import Crew, Handover, RosterEntry, Shift, ShiftDefinition, ShiftPattern
+
+    stamp = "2026-01-01T00:00:00Z"
+    day = "2026-01-01"
+    factory = client.app.state.SessionLocal
+    with factory.begin() as db:
+        db.add(Crew(id="pump-crew", site_id=site["id"], name="Pump crew"))
+        db.add(ShiftPattern(id="pump-pattern", site_id=site["id"], name="Pump shifts", timezone="UTC",
+                            created_at=stamp, updated_at=stamp))
+        db.flush()
+        db.add(ShiftDefinition(id="pump-definition", pattern_id="pump-pattern", code="A", name="Day shift",
+                               start_time="00:00", duration_minutes=480))
+        db.flush()
+        db.add(Shift(id="pump-shift", site_id=site["id"], date=day, starts_at=stamp,
+                     ends_at="2026-01-01T08:00:00Z", crew_id="pump-crew", shift_definition_id="pump-definition",
+                     status="open"))
+    references = (
+        (Document(id="pump-document", title="Pump inspection", created_at=stamp, updated_at=stamp, **location), "documents"),
+        (RosterEntry(id="pump-roster", shift_definition_id="pump-definition", date=day, area_id=area["id"],
+                     crew_id="pump-crew"), "roster entries"),
+        (Handover(id="pump-handover", outgoing_shift_id="pump-shift", version=1, status="draft",
+                  summary="", **location), "handovers"),
+    )
+    for reference, kind in references:
+        reference_id = reference.id
+        with factory.begin() as db:
+            db.add(reference)
+        blocked = client.delete(endpoint)
+        assert blocked.status_code == 409 and kind in blocked.json()["detail"]
+        with factory.begin() as db:
+            db.get(type(reference), reference_id).area_id = None
+    with factory.begin() as db:
+        db.get(Shift, "pump-shift").area_id = area["id"]
+    blocked = client.delete(endpoint)
+    assert blocked.status_code == 409 and "shifts" in blocked.json()["detail"]
+    with factory.begin() as db:
+        db.get(Shift, "pump-shift").area_id = None
     assert client.delete(endpoint).status_code == 200
     assert client.delete(endpoint).status_code == 404
     audit = client.get("/api/audit", params={"entity_type": "area", "entity_id": area["id"]}).json()

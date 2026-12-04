@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, ConfigDict, Field
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import update
+from sqlalchemy import or_, update
 from sqlalchemy.orm import Session, selectinload
 
 from logentra_server import authz
@@ -28,6 +28,7 @@ from logentra_server.auth import (
     verify_password,
 )
 from logentra_server.models import ApiKey, Area, Document, Equipment, Role, SessionToken, Site, User, WorkOrder
+from logentra_server.notifications.models import Rule
 from logentra_server.shift_models import Handover, RosterEntry, Shift
 from logentra_server.pagination import clamp_page, page_result, count_rows
 from logentra_server.utils import dumps, loads, uid, utcnow_iso
@@ -643,7 +644,7 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
     @router.delete("/api/sites/{sid}/areas/{aid}", tags=["users"])
     def delete_area(sid: str, aid: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
         area = area_for_edit(db, principal, sid, aid, lock=True)
-        references = ((Equipment, "equipment"), (User, "users"), (WorkOrder, "work orders"),
+        references = ((Rule, "notification rules"), (Equipment, "equipment"), (User, "users"), (WorkOrder, "work orders"),
                       (Document, "documents"), (RosterEntry, "roster entries"), (Shift, "shifts"),
                       (Handover, "handovers"))
         for model, kind in references:
@@ -660,6 +661,8 @@ def build_router(get_db, get_principal, settings) -> APIRouter:
         principal.require("users.manage")
         site = authz.require_object(db, principal, "site", sid, "manage")
         areas = db.query(Area.id).filter_by(site_id=sid)
+        if db.query(Rule.id).filter(or_(Rule.site_id == sid, Rule.area_id.in_(areas.statement))).first():
+            raise HTTPException(409, "Site is still referenced by notification rules")
         if db.query(User.id).filter(User.site_id == sid).first() or db.query(User.id).filter(
             User.area_id.in_(areas.statement)
         ).first():

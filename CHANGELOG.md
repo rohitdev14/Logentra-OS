@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Named notification rule conflicts when deleting sites or areas, restricted delivery email visibility, updated the notifications guide, and corrected PM meter inputs and plan ordering.
+
 - Added rule-based email notifications, personal opt-out, and an admin screen for channel setup, test sends and delivery history.
 
 - Added in-app webhook setup, delivery replay and integration health, a Settings area editor, and equipment site and area assignments.

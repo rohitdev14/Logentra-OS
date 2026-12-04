@@ -1217,3 +1217,68 @@ def test_notification_admin_and_preferences(tmp_path, unused_tcp_port, monkeypat
                 expect(prefs.get_by_label("Work order created", exact=False)).to_be_checked()
     finally:
         server.should_exit = True
+
+
+def test_notification_links_and_users_only_settings(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(
+        tmp_path / "notification-links.db", unused_tcp_port, auth_mode="users",
+        bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-admin", role="web",
+    )
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            token = api.post("/api/auth/login", json={"username": "admin", "password": "northbrook-admin"}).json()["token"]
+            api.headers["Authorization"] = f"Bearer {token}"
+            role = api.post("/api/roles", json={"name": "Site administrator", "permissions": ["users.manage", "equipment.read"]})
+            assert role.status_code == 201, role.text
+            created = api.post("/api/users", json={"username": "site-admin", "password": "northbrook-sites",
+                                                   "role_id": role.json()["id"]})
+            assert created.status_code == 201, created.text
+            assert api.post("/api/sites", json={"name": "Northbrook Works", "timezone": "UTC"}).status_code == 201
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+
+            def open_after_login(view, username, password):
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.goto(f"{url}/?view={view}")
+                page.locator("#login-user").fill(username)
+                page.locator("#login-pass").fill(password)
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                expect(page.locator("#login-gate")).to_be_hidden()
+                return page
+
+            allowed = open_after_login("workorders", "admin", "northbrook-admin")
+            expect(allowed.get_by_role("heading", name="Work orders", exact=True)).to_be_visible()
+            allowed.get_by_role("button", name="PM schedules", exact=True).click()
+            allowed.get_by_role("button", name="New plan", exact=True).click()
+            allowed.get_by_label("Trigger", exact=True).select_option("meter")
+            for name in ("Meter interval", "Rollover value"):
+                field = allowed.get_by_label(name, exact=True)
+                field.fill("0")
+                assert field.evaluate("(input) => input.validity.rangeUnderflow")
+                field.fill("0.125")
+                assert field.evaluate("(input) => input.validity.valid")
+            rollover = allowed.get_by_label("Rollover value", exact=True)
+            rollover.clear()
+            assert rollover.evaluate("(input) => input.validity.valid")
+            expect(allowed.get_by_label("Meter lead", exact=True)).to_have_attribute("min", "0")
+            unknown = open_after_login("widgets", "admin", "northbrook-admin")
+            expect(unknown.get_by_role("heading", name="Dashboard", exact=True)).to_be_visible()
+            forbidden = open_after_login("workorders", "site-admin", "northbrook-sites")
+            expect(forbidden.get_by_role("heading", name="Dashboard", exact=True)).to_be_visible()
+
+            qr_requests = []
+            forbidden.on("request", lambda request: qr_requests.append(request) if "/api/settings/public-url" in request.url else None)
+            forbidden.get_by_role("button", name="Settings", exact=True).click()
+            expect(forbidden.get_by_role("button", name="Add area", exact=True)).to_be_visible()
+            expect(forbidden.get_by_role("heading", name="QR server address")).to_have_count(0)
+            assert not qr_requests
+    finally:
+        server.should_exit = True

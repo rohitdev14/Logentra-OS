@@ -5561,7 +5561,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         report(editor.querySelector(".form-error"), "");
         results.innerHTML = table(["Created (UTC)", "Subject", "Target", "State", "Reason", "Attempts", "Suppressed", ""],
           data.items.map(row => [
-            ...[new Date(row.created_at * 1000).toISOString(), row.subject, row.target, row.state, row.error,
+            ...[new Date(row.created_at * 1000).toISOString(), row.subject, row.target || (row.user_id && choices.users.find(user => user.id === row.user_id)?.name) || "—", row.state, row.error,
               row.attempts, row.suppressed_count].map(esc),
             row.can_replay ? button("replay-notice", row.id, "Replay") : "",
           ]), "No notification deliveries.") + `<div class="pager">${pager("notice-history-page", data)}</div>`;
@@ -7206,12 +7206,12 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
 
   function viewSettings() {
     const me = window.Logbook.getState().me;
-    return `<h2>Settings</h2><section class="card"><h3>QR server address</h3>
+    return `<h2>Settings</h2>${window.LogbookV4.can("settings.manage") ? `<section class="card"><h3>QR server address</h3>
       <form id="qr-url-form"><label class="fld"><span>Public server URL</span>
       <input type="url" name="publicUrl" placeholder="http://logbook.plant.local" maxlength="500"></label>
       <p>Use a hostname that phones on your network can reach.</p>
       <p id="qr-url-warning" hidden>Changing this address can prevent previously printed labels from opening.</p>
-      <p id="qr-settings-feedback" role="status"></p><button class="btn btn-primary" disabled>Save address</button></form></section>
+      <p id="qr-settings-feedback" role="status"></p><button class="btn btn-primary" disabled>Save address</button></form></section>` : ""}
       ${window.LogbookV4.can("users.manage") && !me?.site_id && !me?.area_id ? '<section class="card"><h3>Sites</h3><div id="site-settings"></div></section>' : ""}`;
   }
 
@@ -7436,7 +7436,8 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         else bindReadingPhotos();
       }
       if (view === "settings") {
-        bindSettings(document.getElementById("qr-url-form"));
+        const qrForm = document.getElementById("qr-url-form");
+        if (qrForm) bindSettings(qrForm);
         const host = document.getElementById("site-settings");
         if (host) bindSites(host, window.Logbook._ui.siteSettingsId ?? window.Logbook.getState().me?.site_id ?? undefined);
       }

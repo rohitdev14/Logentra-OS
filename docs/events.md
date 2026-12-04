@@ -66,4 +66,4 @@ synchronous, in-transaction subscribers only.
 
 Enabled modules register subscribers during bus initialization, after core.
 Their handlers use the same synchronous, in-transaction dispatch.
-See [Extension modules](modules.md).
+The PM module subscribes to `ReadingsRecorded` for meter plans. See [Extension modules](modules.md).
