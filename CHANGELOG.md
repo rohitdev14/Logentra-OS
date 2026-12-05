@@ -4,7 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-- Named notification rule conflicts when deleting sites or areas, restricted delivery email visibility, updated the notifications guide, and corrected PM meter inputs and plan ordering.
+- Named notification rule conflicts when deleting sites or areas, restricted delivery email visibility, added a “N similar since …” line to follow-up out-of-range notifications, documented notification deep links, and corrected PM meter inputs and plan ordering.
+- Pinned `opentelemetry-api` to 1.46.1 to keep FastAPI startup working. Version 1.46.0 is incompatible.
 
 - Added rule-based email notifications, personal opt-out, and an admin screen for channel setup, test sends and delivery history.
 
