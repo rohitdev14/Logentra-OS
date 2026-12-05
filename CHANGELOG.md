@@ -4,20 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-- Named notification rule conflicts when deleting sites or areas, restricted delivery email visibility, added a “N similar since …” line to follow-up out-of-range notifications, documented notification deep links, and corrected PM meter inputs and plan ordering.
-- Pinned `opentelemetry-api` to 1.46.1 to keep FastAPI startup working. Version 1.46.0 is incompatible.
+## 0.8.6 – PM schedules, admin screens and email notifications
 
-- Added rule-based email notifications, personal opt-out, and an admin screen for channel setup, test sends and delivery history.
+Back up before upgrading. This release adds database migrations: `0013_must_change_password` and `0014_notifications` in the core chain, and `pm_0001` and `pm_0002` for the bundled PM module. The Windows installer and launcher back up the database before pending migrations. Other installs migrate automatically at startup unless `auto_migrate` is off.
 
-- Added in-app webhook setup, delivery replay and integration health, a Settings area editor, and equipment site and area assignments.
-
-- Added in-app user and role management, temporary password resets, profile password and API key controls, and a filterable audit log. Server-side guards preserve access for the last active administrator.
-
-- Added: end-user guide in `docs/guide/` and on the project site, with screenshots from the fictional demo; Help link in the app.
-- Internal: in-process event bus for webhooks and automatic work orders; no change to webhook payloads.
-- Internal extension points for modules, jobs and migrations. Default behaviour is unchanged. Product modules will follow.
-- Added calendar-based PM schedules with fixed and floating plans, a month calendar, and automatic work orders.
-- Added meter-based PM plans, reading-triggered work orders, and a calendar print view.
+- **PM schedules.** Calendar-based plans with fixed and floating recurrence, a month calendar with a print view, and automatic work orders. Meter-based plans open work orders from readings, handle counter rollover, and respect open linked occurrences. Plan lists sort by the next due date, meter plans included.
+- **Admin screens.** In-app user and role management, temporary password resets with a forced change at next sign-in, profile password and API key controls, and a filterable audit log. Server-side guards preserve access for the last active administrator.
+- **Integrations and locations.** In-app webhook setup, delivery replay and integration health, a Settings area editor, and equipment site and area assignments. Deleting an area is refused while equipment, users, work orders, documents, roster entries, shifts, handovers or notification rules still use it, and deleting a site is refused while users or notification rules still use it.
+- **Email notifications.** A core notification service with an email channel, rules by role, user or event target, per-user opt-out for non-mandatory types, throttling for repeated out-of-range readings, a delivery log with replay, and a test send. Nothing is sent until an admin adds a rule, and demo mode never sends. The SMTP password is write-only and not encrypted at rest; `LOGENTRA_SMTP_PASSWORD` overrides it. SMTP authentication with TLS set to `none` sends the password in clear text. Follow-up out-of-range emails include a “N similar since …” line. Recipient email addresses in the delivery log require `users.manage`. Notification links can open the matching view after sign-in.
+- **User guide.** End-user guide in `docs/guide/` and on the project site, with screenshots from the fictional demo, and a Help link in the app.
+- **Internal.** In-process event bus for webhooks, automatic work orders and notifications, with no change to webhook payloads. Extension points for modules, jobs, migrations and notification types. Pinned `opentelemetry-api` to 1.46.1 to keep FastAPI startup working; 1.46.0 is incompatible.
+- **Small fixes.** PM meter interval and rollover inputs reject zero. The Settings page shows the QR address card only to users who can change it. Removed an unused screenshot.
 
 ## 0.8.5 – Windows installer beta
 
