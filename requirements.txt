@@ -1,4 +1,4 @@
-fastapi==0.165.0
+fastapi==0.165.1
 # OpenTelemetry API 1.46.0 breaks FastAPI 0.165.0 logger setup. 1.46.1 is the highest version verified to work.
 opentelemetry-api==1.46.1
 uvicorn[standard]==0.55.0
