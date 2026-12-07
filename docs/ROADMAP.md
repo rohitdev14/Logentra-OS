@@ -1,23 +1,38 @@
 # Roadmap
 
-## v0.6 release planning
+Logentra OS is an open-source logbook and computerised maintenance management system (CMMS). This plan can change. Follow progress on [GitHub](https://github.com/rohitdev14/Logentra-OS).
 
-- Complete and test site- and area-scoped workflows with a role-by-endpoint permission matrix.
-- Qualify HTTPS ingress, shared rate limiting, deployment containers and production migration orchestration.
-- Profile PostgreSQL and real HTTP at 10, 50 and 100 users, then tune interactive latency.
-- Rehearse recovery for a full synthetic evidence store and test faults between database and filesystem operations.
+## Shipped
 
-## v0.7.0
+### v0.8.x
 
-- Equipment QR tags, 21-up A4 printing, phone readings and photos, and phone session management.
-- Shift patterns, crews, roster, append-only shift log, and versioned handover with acknowledgement, return, printable reports and escalation.
+The current release is [v0.8.6](https://github.com/rohitdev14/Logentra-OS/releases/tag/v0.8.6). Highlights from the 0.8 series:
 
-## After v0.7
+- **Preventive maintenance.** Calendar plans with fixed or floating recurrence, a month calendar with a print view, and automatic work orders. Meter-based plans open work orders from readings, handle counter rollover, and respect open linked occurrences.
+- **Admin screens.** In-app user and role management, temporary password resets with a forced change at next sign-in, profile password and API key controls, and a filterable audit log.
+- **Email notifications.** Rules by role, user or event, per-user opt-out for non-mandatory types, a delivery log with replay, and a test send. Nothing is sent until an admin adds a rule, and demo mode never sends.
+- **Integrations and locations.** In-app webhook setup, delivery replay and integration health, a Settings area editor, and equipment site and area assignments.
+- **Windows installer (beta).** An unsigned per-user installer runs the app on loopback and stores the SQLite database and attachments in the user's local data directory. The launcher backs up the database before pending migrations.
+- **Fictional demo and project site.** `python run.py --demo` seeds a throwaway sample plant. A landing page is published with GitHub Pages. An end-user guide is in the app and on the site.
+- **Optional connectors.** A read-only Modbus TCP edge connector (alpha) and a read-only MCP bridge for MCP-compatible apps.
+- **Migrations, roles and storage.** A `migrate` command, `web` and `worker` process roles, and local attachment storage.
+- **Security and reading format.** Shared permission and scope checks on every API route, and readings that carry unit, quality and source.
 
-- Add offline phone entry.
-- Add second-level escalation, overdue sign-off escalation and area-specific timers.
+### v0.7 and earlier
 
-- Define site-scoped asset identity and a backward-compatible tag lookup before changing uniqueness.
-- Expand webhook delivery metrics and add MQTT QoS configuration and broker outage drills.
-- Extend engineering revision history and conflict resolution to remaining catalog and work-order changes.
-- Type major remaining API payloads and expand keyboard and mobile workflow coverage.
+- **v0.7.** Equipment QR tags with 21-up A4 printing, phone readings, photos and sessions. Shift patterns, crews, rosters, an append-only shift log, and versioned handover with acknowledgement, return, printable reports and escalation. Site time zones and record approval followed in v0.7.1.
+- **v0.6.** Production Compose, scoped authorisation, backup and restore, webhook delivery and container hardening.
+- **Earlier.** A local FastAPI logbook with SQLite (PostgreSQL optional), work orders, time-series readings, ingest, export, audit and outbound webhooks, plus an offline single-file app in `standalone/`.
+
+Details of each release are in the [changelog](../CHANGELOG.md) and on the [releases](https://github.com/rohitdev14/Logentra-OS/releases) page.
+
+## Next
+
+These are the next steps, in planned order. Dates and scope can change.
+
+1. **Notifications part 2.** Chat channels, an in-app inbox, a daily digest, alerts for assigned and due or overdue work, and presets.
+2. **Work-order extensions.** Failure codes, MTBF and MTTR.
+3. **Spare parts.**
+4. **Temporary-repair register.**
+5. **Signed Windows installer.**
+6. **Mobile app.** Installable from the browser, target Q1 2027.
