@@ -3,7 +3,7 @@
 -r requirements-modbus.txt
 pytest==9.2.0
 pytest-asyncio==1.5.0
-playwright==1.65.2
+playwright==1.65.3
 pytest-cov==7.1.0
 ruff==0.17.6
 bandit==1.9.4
