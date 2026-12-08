@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from logentra_server import service, sitetime
 from logentra_server.bus import get_bus
-from logentra_server.domain_events import WorkOrderClosed, WorkOrderCreated, WorkOrderUpdated
+from logentra_server.domain_events import WorkOrderAssigned, WorkOrderClosed, WorkOrderCreated, WorkOrderUpdated
 from logentra_server.models import (
     AutoWorkOrderRule,
     Equipment,
@@ -242,9 +242,11 @@ def create_work_order(
     db.add(wo)
     db.flush()
     service.audit(db, "create", actor=actor, user_id=user_id, entity_type="work_order", entity_id=wo.id, detail={"title": wo.title})
-    get_bus().publish(db, WorkOrderCreated(
-        wo.id, now, wo.source, reading_ts, actor=actor, user_id=user_id, quiet=not fire_webhooks,
-    ))
+    identity = {"actor": actor, "user_id": user_id, "quiet": not fire_webhooks}
+    created = WorkOrderCreated(wo.id, now, wo.source, reading_ts, **identity)
+    get_bus().publish(db, created)
+    if wo.assignee_id:
+        get_bus().publish(db, WorkOrderAssigned(wo.id, now, None, wo.assignee_id, **identity))
     if commit:
         db.commit()
         db.refresh(wo)
@@ -308,6 +310,7 @@ def update_work_order(
     if "labour_minutes" in data and data["labour_minutes"] not in (None, ""):
         wo.labour_minutes = int(data["labour_minutes"])
     prev = wo.status
+    previous_assignee = wo.assignee_id
     if "status" in data and data["status"] is not None:
         apply_status(wo, data["status"], force=force_status)
     if "assignee_id" in data or "assigneeId" in data:
@@ -320,6 +323,8 @@ def update_work_order(
     else:
         event = WorkOrderUpdated(wo.id, now, prev, wo.status, **identity)
     get_bus().publish(db, event)
+    if not isinstance(event, WorkOrderClosed) and wo.assignee_id and wo.assignee_id != previous_assignee:
+        get_bus().publish(db, WorkOrderAssigned(wo.id, now, previous_assignee, wo.assignee_id, **identity))
     db.commit()
     return get_work_order(db, wo.id) or wo
 

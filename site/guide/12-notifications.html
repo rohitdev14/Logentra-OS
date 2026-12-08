@@ -42,6 +42,8 @@
 <li>Leave the throttle blank to use the type default. Out-of-range readings are grouped by equipment and parameter for 60 minutes by default.</li>
 </ol>
 <p>Rules and delivery history require installation-wide <code>webhooks.manage</code> access. Enter the recipient’s email in <strong>Users &amp; roles</strong>. A missing or invalid email produces a <strong>skipped</strong> delivery with a reason. Set the QR server address in <strong>Settings</strong> to include links back to the app. A notification link can open the matching view after sign-in if you have permission to use it.</p>
+<h3 id="assignment-and-pm-email">Assignment and PM email</h3>
+<p>A Work order assigned rule can email the new assignee. People who assign an order to themselves do not receive that assignment email. PM due applies when a work order is created for a calendar or meter occurrence. PM overdue applies once per calendar occurrence after the site-local due date, while the work order remains open. An upgrade records existing overdue occurrences without sending overdue email for them. These notices link to the Work orders view.</p>
 <h3 id="set-your-preferences">Set your preferences</h3>
 <p>Open <strong>Profile</strong> and find <strong>My notifications</strong>. Select the notification types you want to opt out of and choose <strong>Save preferences</strong>. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.</p>
 <h3 id="check-delivery-history">Check delivery history</h3>

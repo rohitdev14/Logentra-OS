@@ -36,6 +36,10 @@ Supervisors and admins can manage plans. Technicians can view the plan list and 
 
 When a reading reaches the lead window, a work order appears on the board and its occurrence appears on the calendar. While that order is pending, new readings update the meter without opening another order. Move the job to **closed** on **Work orders** to set the next threshold from the latest reading.
 
+### Email notices
+
+With a matching [notification rule](12-notifications.md), PM due can email eligible recipients when a calendar or meter work order opens. A plan assignee can also receive the work-order assignment email. PM overdue can email once per calendar occurrence once its local due date passes while the work order is still open. An upgrade records existing overdue occurrences without sending overdue email for them.
+
 Select `Print` to print the displayed calendar month.
 
 [Back to the guide](README.md)

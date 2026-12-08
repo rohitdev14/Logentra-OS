@@ -11,7 +11,7 @@ from logentra_server.domain_events import (
     WEBHOOK_EVENT_NAMES, DomainEvent, ReadingOutOfRange, ReadingsRecorded, WorkOrderCreated, WorkOrderEvent,
 )
 from logentra_server.models import AutoWorkOrderRule, Equipment, OutboundWebhook, Reading, WebhookDelivery, WorkOrder
-from test_event_golden import DOCUMENT_GOLDEN, HANDOVER_GOLDEN, INGEST_GOLDEN, RECORD_GOLDEN
+from test_event_golden import ASSIGNMENT_GOLDEN, DOCUMENT_GOLDEN, HANDOVER_GOLDEN, INGEST_GOLDEN, RECORD_GOLDEN
 from test_event_golden import fixed_workers as fixed_workers
 
 
@@ -198,7 +198,7 @@ def test_only_outbox_subscriber_calls_enqueue():
 
 
 def test_webhook_event_catalogue_matches_snapshots_and_integrations():
-    snapshots = (INGEST_GOLDEN, RECORD_GOLDEN, DOCUMENT_GOLDEN, HANDOVER_GOLDEN)
+    snapshots = (INGEST_GOLDEN, ASSIGNMENT_GOLDEN, RECORD_GOLDEN, DOCUMENT_GOLDEN, HANDOVER_GOLDEN)
     entries = (json.loads(line) for snapshot in snapshots for line in snapshot.strip().splitlines())
     assert set(WEBHOOK_EVENT_NAMES) == {entry[0] for entry in entries if len(entry) == 2}
     assert len(WEBHOOK_EVENT_NAMES) == len(set(WEBHOOK_EVENT_NAMES))

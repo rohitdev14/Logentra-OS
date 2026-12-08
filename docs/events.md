@@ -21,6 +21,7 @@ An attempt to enter a ninth nested publish raises `RuntimeError`. A publish's
 | `WorkOrderCreated` | `workorder.created` | Detailed work-order serializer, with reading timestamp when supplied | Work-order creation, including automatic creation |
 | `WorkOrderUpdated` | `workorder.updated` | Detailed work-order serializer | Work-order updates |
 | `WorkOrderClosed` | `workorder.closed` | Detailed work-order serializer | Work order transitions to closed |
+| `WorkOrderAssigned` | `workorder.assigned` | Detailed work-order serializer | Assigned on creation or when a new assignee is set |
 | `RecordSubmitted` | `record.submitted` | Record status, revision, actor and optional comment | Record submission |
 | `RecordApproved` | `record.approved` | Record status, revision, actor and optional comment | Record approval |
 | `RecordReturned` | `record.returned` | Record status, revision, actor and comment | Record return |
@@ -35,6 +36,10 @@ An attempt to enter a ninth nested publish raises `RuntimeError`. A publish's
 | `HandoverAcknowledged` | `handover.acknowledged` | Handover identifiers and unseen item count | Handover acknowledgement |
 | `HandoverReminderSent` | `handover.reminder` | Handover identifiers, lead and shift end | Notification processing |
 | `HandoverEscalated` | `handover.escalated` | Handover identifiers, escalation role and reason | Notification processing or sign-off without an incoming roster |
+| `PMDue` | — | PM plan and occurrence facts | Calendar or meter work order opens |
+| `PMOverdue` | — | PM plan and occurrence facts | An open calendar occurrence passes its site-local due date |
+
+Changing the assignee on an existing order also emits `workorder.updated`. A patch that closes the order emits `workorder.closed` instead. The PM module events have no webhook name.
 
 Subscribe to `DomainEvent` for all events, or to a family such as
 `WorkOrderEvent`, `RecordStatusChanged`, `DocumentEvent` or `HandoverEvent`.

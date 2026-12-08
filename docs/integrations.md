@@ -239,6 +239,7 @@ Use `"*"` to receive every event.
 - `workorder.created`
 - `workorder.updated`
 - `workorder.closed`
+- `workorder.assigned`
 - `record.submitted`
 - `record.approved`
 - `record.returned`

@@ -308,3 +308,53 @@ def test_delivery_target_requires_users_manage(settings):
         assert "target" not in masked and masked["user_id"] == supervisor["id"]
         users = client.get(BASE + "/rules").json()["users"]
         assert {"id": supervisor["id"], "name": supervisor["username"]} in users
+
+
+def test_assignment_notices_respect_identity_and_location(notices):
+    from logentra_server import workorders
+    from logentra_server.models import OutboundWebhook, WebhookDelivery
+
+    site = notices.post("/api/sites", json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]}).json()
+    annex = notices.post("/api/sites", json={"name": "Northbrook Annex"}).json()
+    location = {"site_id": site["id"], "area_id": site["areas"][0]["id"]}
+    first = user(notices, "first-operator", **location)
+    second = user(notices, "second-operator", **location)
+    other_site = user(notices, "annex-operator", site_id=annex["id"])
+    no_permission = user(notices, "ingest-operator", role="ingest", **location)
+    cid = channel(notices)["id"]
+    rule(notices, cid, "workorder.assigned", "dynamic", "assignee")
+    factory = notices.app.state.SessionLocal
+    with factory.begin() as db:
+        db.add(OutboundWebhook(id="assignment-hook", url="https://northbrook.example/hooks",
+                               events='["workorder.assigned"]', enabled=1, created_at="2026-01-01"))
+        db.add(Equipment(id="assignment-pump", tag="P-101", created_at="2026-01-01",
+                         updated_at="2026-01-01", **location))
+    created = notices.post("/api/work-orders", json={
+        "equipment_id": "assignment-pump", "title": "Inspect P-101 person@northbrook.example",
+        "description": "Omit this comment", "priority": "high", "assignee_id": first["id"],
+        "due_at": "2026-01-01",
+    })
+    assert created.status_code == 201, created.text
+    wid = created.json()["id"]
+    with factory() as db:
+        for target, identity in (
+            (first, {}),  # Unchanged
+            (second, {}),
+            (None, {}),
+            (first, {"user_id": first["id"]}),  # Self-assignment still publishes a webhook.
+            (other_site, {}),
+            (no_permission, {}),
+            (first, {"actor": "system"}),
+            (second, {"fire_webhooks": False}),
+        ):
+            workorders.update_work_order(db, db.get(WorkOrder, wid), {"assignee_id": target and target["id"]}, **identity)
+        workorders.update_work_order(db, db.get(WorkOrder, wid), {"status": "closed", "assignee_id": first["id"]},
+                                     force_status=True)
+    deliveries = rows(notices, type_key="workorder.assigned")
+    assert sorted(row["user_id"] for row in deliveries) == sorted([first["id"], second["id"], first["id"]])
+    with factory() as db:
+        hooks = db.query(WebhookDelivery).filter_by(event="workorder.assigned").all()
+        assert len(hooks) == 6
+        body = db.get(Delivery, deliveries[0]["id"]).body
+        assert all(fact in body for fact in ("P-101", "Priority: high", "Pump House", "2026-01-01"))
+        assert "person@" not in body and "Omit this comment" not in body

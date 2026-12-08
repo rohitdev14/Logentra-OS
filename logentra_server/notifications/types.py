@@ -92,6 +92,24 @@ def _order(db, evt):
                                 area_id=row.area_id, assignee=row.assignee_id))
 
 
+def _assigned(db, evt):
+    if evt.user_id == evt.assignee_id:
+        return None
+    row = db.get(WorkOrder, evt.work_order_id)
+    if row is None:
+        return None
+    equipment = db.get(Equipment, row.equipment_id) if row.equipment_id else None
+    facts = [f"Title: {_label(row.title)}", f"Priority: {row.priority}"]
+    if equipment:
+        facts.append(f"Equipment: {_label(equipment.tag)}")
+    if row.due_at:
+        facts.append(f"Due date: {_label(row.due_at)}")
+    return _with_area(db, Draft(
+        "Work order assigned", tuple(facts), f"assigned:{row.id}:{evt.assignee_id}", "/?view=workorders",
+        site_id=row.site_id, area_id=row.area_id, assignee=evt.assignee_id,
+    ))
+
+
 def _record(db, evt):
     row = db.get(Record, evt.record_id)
     if not row:
@@ -134,6 +152,7 @@ CORE_TYPES = (
     _type(event.ReadingOutOfRange, "Reading out of range", "readings.read", _reading, throttle_seconds=3600),
     _type(event.WorkOrderCreated, "Work order created", "workorders.read", _order),
     _type(event.WorkOrderClosed, "Work order closed", "workorders.read", _order),
+    _type(event.WorkOrderAssigned, "Work order assigned", "workorders.read", _assigned),
     _type(event.RecordSubmitted, "Record submitted", "records.read", _record),
     _type(event.RecordApproved, "Record approved", "records.read", _record),
     _type(event.RecordReturned, "Record returned", "records.read", _record),

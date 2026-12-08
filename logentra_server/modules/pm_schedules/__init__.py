@@ -6,6 +6,7 @@ from logentra_server.domain_events import ReadingsRecorded, WorkOrderClosed
 from logentra_server.modules import ModuleManifest, NavSlot
 from logentra_server.route_policies import authenticated
 
+from .events import NOTIFICATION_TYPES
 from .job import PMWorker
 from .models import PMBase
 from .router import build_router
@@ -37,6 +38,7 @@ MANIFEST = ModuleManifest(
         ("GET", PREFIX + "/calendar"): authenticated(READ),
     },
     register_subscribers=subscribe,
+    notification_types=NOTIFICATION_TYPES,
     jobs={"generate": PMWorker},
     metadata=PMBase.metadata,
     versions_path=ROOT / "versions",

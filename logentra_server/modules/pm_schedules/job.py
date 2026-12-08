@@ -3,7 +3,7 @@
 import logging
 from threading import Event, Thread
 
-from .service import generate
+from .service import generate, notify_overdue
 
 
 
@@ -11,6 +11,7 @@ class PMWorker:
     def __init__(self, session_factory, settings, interval=60):
         self.session_factory = session_factory
         self.interval = interval
+        self.demo_mode = settings.demo_mode
         self.stop_event = Event()
         self.thread = Thread(target=self.run, name="pm-schedules", daemon=True)
 
@@ -26,5 +27,7 @@ class PMWorker:
         while not self.stop_event.wait(self.interval):
             try:
                 generate(self.session_factory)
+                if not self.demo_mode:
+                    notify_overdue(self.session_factory)
             except Exception:
-                logging.getLogger(__name__).exception("PM schedule generation failed")
+                logging.getLogger(__name__).exception("PM schedule tick failed")

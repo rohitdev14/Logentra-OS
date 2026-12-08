@@ -55,6 +55,13 @@ class WorkOrderClosed(WorkOrderEvent):
 
 
 @dataclass(frozen=True, slots=True)
+class WorkOrderAssigned(WorkOrderEvent):
+    webhook_event: ClassVar[str] = "workorder.assigned"
+    previous_assignee_id: str | None
+    assignee_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class RecordEvent(DomainEvent):
     record_id: str
     at: str
@@ -157,7 +164,7 @@ class HandoverEscalated(HandoverEvent):
 
 WEBHOOK_EVENT_NAMES = tuple(event_type.webhook_event for event_type in (
     ReadingOutOfRange,
-    WorkOrderCreated, WorkOrderUpdated, WorkOrderClosed,
+    WorkOrderCreated, WorkOrderUpdated, WorkOrderClosed, WorkOrderAssigned,
     RecordSubmitted, RecordApproved, RecordReturned, RecordPunchClosed,
     DocumentSubmitted, DocumentStepApproved, DocumentApproved, DocumentRejected, DocumentReturned,
     HandoverSignedOff, HandoverReturned, HandoverAcknowledged, HandoverReminderSent, HandoverEscalated,

@@ -81,7 +81,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get(PATH + "/plans").json() == {"plans": []}
         nav, = client.get("/api/bootstrap").json()["modules"]
         assert (nav["name"], nav["label"], nav["permission"]) == ("pm_schedules", "PM schedules", "pm.read")
-        assert migration_revisions(app.state.engine) == ({"0014_notifications", "pm_0002"}, {"0014_notifications", "pm_0002"})
+        assert migration_revisions(app.state.engine) == ({"0014_notifications", "pm_0003_overdue_notice"}, {"0014_notifications", "pm_0003_overdue_notice"})
         require_current_revision(app.state.engine)
     config = tmp_path / "pm.yaml"
     config.write_text("modules:\n  enabled: [pm_schedules]\n", encoding="utf-8")
@@ -95,6 +95,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get("/api/bootstrap").json()["modules"] == []
         assert client.post("/api/demo").status_code == 200
         assert not inspect(client.app.state.engine).has_table("pm_plans")
+        assert {"pm.due", "pm.overdue"}.isdisjoint({item["key"] for item in client.get("/api/notifications/types").json()})
         assert migration_revisions(client.app.state.engine) == ({"0014_notifications"}, {"0014_notifications"})
         assert set(client.get("/api/auth/permissions").json()["permissions"]) == ALL_PERMISSIONS
         role = client.post("/api/roles", json={"name": "local", "permissions": ["equipment.read", "pm.read"]})
@@ -407,12 +408,13 @@ def test_pm_worker_survives_unexpected_exception(monkeypatch):
     module_logging.getLogger.return_value = logger
     monkeypatch.setattr(job, "logging", module_logging)
     monkeypatch.setattr(job, "generate", generate)
-    worker = job.PMWorker(None, None, interval=0.01)
+    monkeypatch.setattr(job, "notify_overdue", lambda _sessions: None)
+    worker = job.PMWorker(None, Settings(), interval=0.01)
     worker.start()
     try:
         assert retried.wait(5)
         assert worker.thread.is_alive()
-        logger.exception.assert_called_once_with("PM schedule generation failed")
+        logger.exception.assert_called_once_with("PM schedule tick failed")
     finally:
         worker.stop()
     assert not worker.thread.is_alive()
@@ -643,16 +645,23 @@ def test_meter_drop_reset_or_rollover(pm_app, rollover):
 
 
 def test_meter_quiet_ingest_and_regeneration(pm_app):
+    from test_notifications import channel, rows, rule, user
+
     ensure_meter_point(pm_app)
     sessions = pm_app.state.SessionLocal
     with sessions.begin() as db:
         db.add(OutboundWebhook(id="pm_hook", url="https://example.invalid/pump", events='["workorder.created"]',
                                created_at="2026-01-29T16:00:00Z"))
     with browser(pm_app) as client:
-        plan = add_meter_plan(client)
+        operator = user(client, "quiet-operator", site_id="north")
+        cid = channel(client)["id"]
+        for key in ("pm.due", "workorder.assigned"):
+            rule(client, cid, key, "dynamic", "assignee")
+        plan = add_meter_plan(client, assignee_id=operator["id"])
         reading = sample(480, 1)
         ingest(pm_app, reading, fire_webhooks=False)
         ingest(pm_app, reading, fire_webhooks=False)
+        assert not rows(client)
         response = client.get(plan_path(plan)).json()
         assert response["due"] and not response["overdue"]
         with sessions.begin() as db:
@@ -662,6 +671,7 @@ def test_meter_quiet_ingest_and_regeneration(pm_app):
             db.delete(db.get(WorkOrder, old_id))
         assert service.generate(sessions, now=JAN_29) == 1
         assert service.generate(sessions, now=JAN_29) == 0
+        assert not rows(client, type_key="pm.due")
         with sessions() as db:
             row, = db.scalars(select(Occurrence)).all()
             order, = db.scalars(select(WorkOrder)).all()
@@ -720,3 +730,103 @@ def test_meter_ingest_without_module(settings):
         with app.state.SessionLocal() as db:
             assert not inspect(app.state.engine).has_table("pm_plans")
             assert db.scalar(select(WorkOrder)) is None
+
+
+def test_pm_due_notifies_assignee_once_for_calendar_and_meter(pm_app):
+    from test_notifications import channel, rows, rule, user
+
+    ensure_meter_point(pm_app)
+    with browser(pm_app) as client:
+        operator = user(client, "pump-operator", site_id="north")
+        cid = channel(client)["id"]
+        rule(client, cid, "workorder.assigned", "dynamic", "assignee")
+        rule(client, cid, "pm.due", "dynamic", "assignee")
+        fixed = create_plan(client, assignee_id=operator["id"], title="Fixed pump inspection")
+        create_plan(client, assignee_id=operator["id"], recurrence="floating", title="Floating pump inspection")
+        add_meter_plan(client, assignee_id=operator["id"])
+        sessions = pm_app.state.SessionLocal
+        assert service.generate(sessions, now=JAN_29) == 2
+        assert service.generate(sessions, now=JAN_29) == 0
+        ingest(pm_app, sample(490, 1), sample(600, 2))
+        assert len(rows(client, type_key="workorder.assigned")) == 3
+        notices = rows(client, type_key="pm.due")
+        assert len(notices) == 3 and {row["user_id"] for row in notices} == {operator["id"]}
+        with sessions.begin() as db:
+            occurrence = db.query(Occurrence).filter_by(plan_id=fixed["id"], status="open").one()
+            occurrence.work_order_id = None
+        assert service.generate(sessions, now=JAN_29) == 1
+        assert len(rows(client, type_key="pm.due")) == 3
+
+
+def test_overdue_sweep_claims_once_after_site_local_midnight(database_url, settings):
+    from test_notifications import channel, rows, rule, user
+
+    settings.database_url = database_url
+    settings.role = "web"
+    app = create_app(settings)
+    seed_equipment(app)
+    ensure_meter_point(app)
+    sessions = app.state.SessionLocal
+    with browser(app) as client:
+        cid = channel(client)["id"]
+        north = user(client, "pump-supervisor", role="supervisor", site_id="north")
+        user(client, "annex-supervisor", role="supervisor", site_id="south")
+        rule(client, cid, "pm.overdue", "dynamic", "escalation_role")
+        plan = create_plan(client, next_due_at="2026-01-29", lead_days=0, title="Inspect pump")
+        done = create_plan(client, next_due_at="2026-01-29", lead_days=0, title="Done pump activity")
+        closed = create_plan(client, next_due_at="2026-01-29", lead_days=0, title="Closed pump activity")
+        add_meter_plan(client)
+        assert service.generate(sessions, now=JAN_29) == 3
+        ingest(app, sample(490, 1))
+        with sessions.begin() as db:
+            for item, status in ((done, "done"), (closed, "closed")):
+                occurrence = db.query(Occurrence).filter_by(plan_id=item["id"], status="open").one()
+                db.get(WorkOrder, occurrence.work_order_id).status = status
+        early = datetime(2026, 1, 30, 2, tzinfo=UTC)
+        late = datetime(2026, 1, 30, 6, tzinfo=UTC)
+        with sessions() as db:
+            row = db.get(Plan, plan["id"])
+            occurrence = db.query(Occurrence).filter_by(plan_id=row.id, status="open").one()
+            assert not service.flags(db, row, occurrence.due_at, early)["overdue"]
+            assert service.flags(db, row, occurrence.due_at, late)["overdue"]
+        assert service.notify_overdue(sessions, early) == 0
+        app.state.settings.demo_mode = True
+        assert service.notify_overdue(sessions, late) == 0
+        app.state.settings.demo_mode = False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(lambda _: service.notify_overdue(sessions, late), range(2))) == [0, 1]
+        assert service.notify_overdue(sessions, late + timedelta(days=1)) == 0
+        delivery, = rows(client, type_key="pm.overdue")
+        assert delivery["user_id"] == north["id"]
+        with sessions() as db:
+            from logentra_server.notifications.models import Delivery
+
+            message = db.get(Delivery, delivery["id"])
+            assert "Due date: 2026-01-29" in message.body and "P-101" in message.body
+
+
+def test_overdue_migration_backfill_is_silent_and_reversible(database_url, settings):
+    from alembic import command
+    from logentra_server.database import alembic_config
+    from test_notifications import channel, rows, rule, user
+
+    settings.database_url = database_url
+    settings.role = "web"
+    app = create_app(settings)
+    seed_equipment(app)
+    sessions = app.state.SessionLocal
+    with browser(app) as client:
+        cid = channel(client)["id"]
+        supervisor = user(client, "pump-supervisor", role="supervisor")
+        rule(client, cid, "pm.overdue", "user", supervisor["id"])
+        plan = create_plan(client, next_due_at="2026-01-29", lead_days=0)
+        assert service.generate(sessions, now=JAN_29) == 1
+        config = alembic_config(database_url, settings=settings)
+        command.downgrade(config, "pm_0002")
+        assert "overdue_notified_at" not in {c["name"] for c in inspect(app.state.engine).get_columns("pm_occurrences")}
+        command.upgrade(config, "pm_0003_overdue_notice")
+        with sessions() as db:
+            occurrence = db.query(Occurrence).filter_by(plan_id=plan["id"], status="open").one()
+            assert occurrence.overdue_notified_at is not None
+        assert service.notify_overdue(sessions) == 0
+        assert not rows(client, type_key="pm.overdue")

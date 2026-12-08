@@ -14,6 +14,10 @@ def in_zone(value: str, zone) -> datetime:
     return datetime.fromisoformat(sitetime.utc_iso_z(value)).astimezone(zone)
 
 
+def date_passed(due_at: str, now: datetime, zone) -> bool:
+    return in_zone(due_at, zone).date() < now.astimezone(zone).date()
+
+
 def from_wall(value: datetime, zone) -> str:
     utc = sitetime.local_to_utc_text(value.date().isoformat(), value.time().isoformat(), zone)
     return sitetime.utc_iso_z(utc)

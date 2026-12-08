@@ -10,10 +10,12 @@ from sqlalchemy import delete, or_, select, tuple_, update
 from sqlalchemy.orm import joinedload
 
 from logentra_server import authz, sitetime, workorders
+from logentra_server.bus import get_bus
 from logentra_server.models import Equipment, Reading, Template, User, WorkOrder
 from logentra_server.utils import uid
 
 from . import meter, schedule
+from .events import PMDue, PMOverdue
 from .models import Occurrence, Plan
 
 PENDING = ("scheduled", "open")
@@ -98,7 +100,7 @@ def flags(db, plan, pending_due, now):
     limit = date.fromordinal(min(today.toordinal() + plan.lead_days, date.max.toordinal()))
     return {
         "due": bool(plan.active and plan.equipment_id and schedule.in_zone(plan.next_due_at, zone).date() <= limit),
-        "overdue": bool(pending_due and schedule.in_zone(pending_due, zone).date() < today),
+        "overdue": bool(pending_due and schedule.date_passed(pending_due, now, zone)),
     }
 
 
@@ -131,8 +133,12 @@ def open_work_order(db, plan, occurrence, *, fire_webhooks=True):
                       linked_reading_id=occurrence.reading_id)
     order = workorders.create_work_order(db, values, actor="system", source="pm", commit=False,
                                          fire_webhooks=fire_webhooks)
+    first_open = occurrence.status == "scheduled"
     occurrence.work_order_id = order.id
     occurrence.status = "open"
+    if first_open:
+        get_bus().publish(db, PMDue(plan.id, occurrence.id, order.id, plan.equipment_id,
+                                    occurrence.due_at, plan.trigger, actor="system", quiet=not fire_webhooks))
     return 1
 
 
@@ -228,6 +234,40 @@ def generate(session_factory, *, now=None):
             logging.getLogger(__name__).exception("PM generation failed for plan %s", plan_id)
         else:
             count += created
+    return count
+
+
+def notify_overdue(session_factory, now=None):
+    """Claim the first local-date overdue notice for each open calendar occurrence."""
+    now = clock() if now is None else now
+    with session_factory() as db:
+        if getattr(db.info.get("notification_settings"), "demo_mode", False):
+            return 0
+        candidates = db.execute(
+            select(Occurrence.id, Occurrence.plan_id, Occurrence.work_order_id, Occurrence.due_at, Equipment)
+            .join(Plan, Occurrence.plan_id == Plan.id).join(Equipment, Plan.equipment_id == Equipment.id)
+            .join(WorkOrder, Occurrence.work_order_id == WorkOrder.id)
+            .where(Occurrence.status == "open", Occurrence.overdue_notified_at.is_(None),
+                   Plan.trigger == "calendar", WorkOrder.status.in_(workorders.OPENISH))
+        )
+        due = [(oid, pid, wid, due_at, equipment.id) for oid, pid, wid, due_at, equipment in candidates
+               if schedule.date_passed(due_at, now, sitetime.zone_for_equipment(db, equipment))]
+
+    count = 0
+    for oid, pid, wid, due_at, eid in due:
+        with session_factory.begin() as db:
+            # The claim is the first statement in this transaction, including on SQLite.
+            claimed = db.execute(
+                update(Occurrence)
+                .where(Occurrence.id == oid, Occurrence.status == "open", Occurrence.overdue_notified_at.is_(None),
+                       Occurrence.work_order_id == wid, Occurrence.due_at == due_at,
+                       select(Plan.id).where(Plan.id == pid, Plan.trigger == "calendar", Plan.equipment_id == eid).exists(),
+                       select(WorkOrder.id).where(WorkOrder.id == wid, WorkOrder.status.in_(workorders.OPENISH)).exists())
+                .values(overdue_notified_at=schedule.utc_text(now))
+            )
+            if claimed.rowcount:
+                get_bus().publish(db, PMOverdue(pid, oid, wid, eid, due_at, actor="system"))
+                count += 1
     return count
 
 

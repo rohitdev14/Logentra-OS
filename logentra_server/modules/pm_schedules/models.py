@@ -69,6 +69,9 @@ class Occurrence(PMBase):
         UniqueConstraint("work_order_id", name="uq_pm_occurrence_work_order"),
         CheckConstraint("status IN ('scheduled', 'open', 'done', 'skipped')", name="ck_pm_occurrence_status"),
         Index("ix_pm_occurrences_due", "due_at"),
+        Index("ix_pm_occurrences_overdue_unnotified", "due_at",
+              sqlite_where=text("status = 'open' AND overdue_notified_at IS NULL"),
+              postgresql_where=text("status = 'open' AND overdue_notified_at IS NULL")),
         Index("uq_pm_occurrence_plan_meter", "plan_id", "due_meter", unique=True,
               sqlite_where=text("due_meter IS NOT NULL"), postgresql_where=text("due_meter IS NOT NULL")),
     )
@@ -78,5 +81,6 @@ class Occurrence(PMBase):
     due_at: Mapped[str] = mapped_column(Text)
     due_meter: Mapped[float | None] = mapped_column(Float)
     reading_id: Mapped[str | None] = mapped_column(ForeignKey(Reading.id, ondelete="SET NULL"))
+    overdue_notified_at: Mapped[str | None] = mapped_column(Text)
     work_order_id: Mapped[str | None] = mapped_column(ForeignKey(WorkOrder.id, ondelete="SET NULL"))
     status: Mapped[str] = mapped_column(Text)

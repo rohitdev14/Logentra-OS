@@ -29,6 +29,10 @@ Channel settings require installation-wide `settings.manage` access. The stored 
 
 Rules and delivery history require installation-wide `webhooks.manage` access. Enter the recipient’s email in **Users & roles**. A missing or invalid email produces a **skipped** delivery with a reason. Set the QR server address in **Settings** to include links back to the app. A notification link can open the matching view after sign-in if you have permission to use it.
 
+### Assignment and PM email
+
+A Work order assigned rule can email the new assignee. People who assign an order to themselves do not receive that assignment email. PM due applies when a work order is created for a calendar or meter occurrence. PM overdue applies once per calendar occurrence after the site-local due date, while the work order remains open. An upgrade records existing overdue occurrences without sending overdue email for them. These notices link to the Work orders view.
+
 ### Set your preferences
 
 Open **Profile** and find **My notifications**. Select the notification types you want to opt out of and choose **Save preferences**. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.

@@ -49,6 +49,8 @@ configuration at exit.
 
 ## PM schedules
 
+The PM manifest registers PM due and PM overdue through its notification types. These events use the existing email rules when the module is enabled.
+
 `logentra_server/modules/pm_schedules/` uses the module hooks for calendar and meter plans,
 occurrence migrations, the Operations page, the generation job, the
 `WorkOrderClosed` and `ReadingsRecorded` subscribers, demo data and the user guide. Supervisors and

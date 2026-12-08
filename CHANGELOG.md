@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added rule-based email for work-order assignments and PM due and overdue events, plus a work-order assignment webhook.
+
 ## 0.8.6 – PM schedules, admin screens and email notifications
 
 Back up before upgrading. This release adds database migrations: `0013_must_change_password` and `0014_notifications` in the core chain, and `pm_0001` and `pm_0002` for the bundled PM module. The Windows installer and launcher back up the database before pending migrations. Other installs migrate automatically at startup unless `auto_migrate` is off.

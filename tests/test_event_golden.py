@@ -189,6 +189,21 @@ def test_handover_golden(golden):
     assert_golden(golden, after, HANDOVER_GOLDEN)
 
 
+def test_assignment_golden(golden):
+    client, deliveries, audits = golden
+    post(client, "/users", {"id": "pump-tech", "username": "operator", "password": "northbrook-example",
+                           "role": "technician"})
+    after = len(audits)
+    post(client, "/work-orders", {"id": "pump-order", "title": "Inspect P-101", "assignee_id": "pump-tech"})
+    assert_golden(golden, after, ASSIGNMENT_GOLDEN)
+
+
+ASSIGNMENT_GOLDEN = """
+["workorder.created", {"event": "workorder.created", "at": "<time>", "work_order": {"id": "pump-order", "title": "Inspect P-101", "description": "", "status": "open", "priority": "medium", "equipment_id": null, "tag": null, "site_id": null, "area_id": null, "assignee_id": "pump-tech", "assignee": "operator", "created_by_id": null, "created_by": null, "due_at": null, "started_at": null, "completed_at": null, "closed_at": null, "linked_reading_id": null, "linked_annotation_id": null, "linked_punch_id": null, "linked_record_id": null, "parameter_key": null, "labour_minutes": 0, "labour_notes": "", "source": "manual", "created_at": "<time>", "updated_at": "<time>", "comments": [], "attachments": [], "labour": []}}]
+["workorder.assigned", {"event": "workorder.assigned", "at": "<time>", "work_order": {"id": "pump-order", "title": "Inspect P-101", "description": "", "status": "open", "priority": "medium", "equipment_id": null, "tag": null, "site_id": null, "area_id": null, "assignee_id": "pump-tech", "assignee": "operator", "created_by_id": null, "created_by": null, "due_at": null, "started_at": null, "completed_at": null, "closed_at": null, "linked_reading_id": null, "linked_annotation_id": null, "linked_punch_id": null, "linked_record_id": null, "parameter_key": null, "labour_minutes": 0, "labour_notes": "", "source": "manual", "created_at": "<time>", "updated_at": "<time>", "comments": [], "attachments": [], "labour": []}}]
+["create", "work_order", "pump-order", {"title": "Inspect P-101"}]
+"""
+
 INGEST_GOLDEN = """
 ["out_of_range", {"event": "out_of_range", "at": "<time>", "reading_id": "<rd:1>", "entry_id": "<log:2>", "equipment_id": "eq_pump", "tag": "P-101", "parameter": "vibration", "parameter_label": "Vibration", "value": 8.0, "min": null, "max": 5.0, "ts": "2026-11-22T07:00:00Z", "source": "api", "acknowledged": false}]
 ["out_of_range", {"event": "out_of_range", "at": "<time>", "reading_id": "<rd:3>", "entry_id": "<log:4>", "equipment_id": "eq_pump", "tag": "P-101", "parameter": "vibration", "parameter_label": "Vibration", "value": 9.0, "min": null, "max": 5.0, "ts": "2026-11-22T07:00:00Z", "source": "api", "acknowledged": false}]
