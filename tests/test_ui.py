@@ -1161,6 +1161,9 @@ def test_notification_admin_and_preferences(tmp_path, unused_tcp_port, monkeypat
                 sign_in("admin", "adminpass1")
                 page.get_by_role("button", name="Notifications", exact=True).click()
                 admin = page.locator("#admin-notifications")
+                builtin = admin.get_by_role("row").filter(has_text="In-app inbox")
+                expect(builtin).to_be_visible()
+                expect(builtin.get_by_role("button")).to_have_count(0)
                 admin.get_by_role("button", name="Add channel").click()
                 editor = page.get_by_role("dialog", name="Add channel")
                 editor.get_by_label("Channel name").fill("Northbrook email")
@@ -1280,5 +1283,73 @@ def test_notification_links_and_users_only_settings(tmp_path, unused_tcp_port):
             expect(forbidden.get_by_role("button", name="Add area", exact=True)).to_be_visible()
             expect(forbidden.get_by_role("heading", name="QR server address")).to_have_count(0)
             assert not qr_requests
+    finally:
+        server.should_exit = True
+
+
+def test_notification_inbox_bell_and_mobile(tmp_path, unused_tcp_port, live_url):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(
+        tmp_path / "notification-inbox.db", unused_tcp_port, auth_mode="users",
+        bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-admin", role="web",
+    )
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            response = api.post("/api/auth/login", json={"username": "admin", "password": "northbrook-admin"})
+            api.headers["Authorization"] = "Bearer " + response.json()["token"]
+            user = api.post("/api/users", json={"username": "pump-tech", "password": "northbrook-tech",
+                                                "role": "technician"}).json()
+            response = api.post("/api/notifications/rules", json={
+                "type_key": "workorder.created", "channel_id": "nch_inbox", "audience": "user", "target": user["id"],
+            })
+            assert response.status_code == 201, response.text
+            for title in ("Inspect P-101", "Lubricate P-101"):
+                assert api.post("/api/work-orders", json={"title": title}).status_code == 201
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 390, "height": 840}, is_mobile=True, has_touch=True)
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.goto(url)
+            page.locator("#login-user").fill("pump-tech")
+            page.locator("#login-pass").fill("northbrook-tech")
+            page.get_by_role("button", name="Sign in", exact=True).click()
+            bell = page.get_by_role("button", name="Notifications, 2 unread")
+            expect(bell).to_be_visible()
+            bell.click()
+            recent = page.get_by_role("region", name="Recent notifications")
+            expect(recent.get_by_text("Lubricate P-101", exact=False)).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(recent).to_be_hidden()
+            expect(bell).to_be_focused()
+            bell.click()
+            recent.get_by_role("button", name="Mark read", exact=True).first.click()
+            expect(page.get_by_role("button", name="Notifications, 1 unread")).to_be_visible()
+            recent.get_by_role("link", name="Open inbox").click()
+            inbox = page.locator("#inbox-page")
+            expect(inbox.get_by_role("heading", name="Inbox")).to_be_focused()
+            expect(inbox.locator(".inbox-item")).to_have_count(1)
+            inbox.get_by_label("Inbox state").select_option("all")
+            inbox.get_by_role("button", name="Apply filters").click()
+            expect(inbox.locator(".inbox-item")).to_have_count(2)
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            inbox.locator(".inbox-item").filter(has_text="Lubricate P-101").get_by_role("button", name="Archive").click()
+            expect(inbox.locator(".inbox-item")).to_have_count(1)
+            inbox.locator(".inbox-item").get_by_role("link", name="Work order created").click()
+            expect(page.get_by_role("heading", name="Work orders", exact=True)).to_be_visible()
+            expect(page.get_by_role("button", name="Notifications, 0 unread")).to_be_visible()
+            page.locator("#logout-btn").click()
+            expect(page.locator("#inbox-bell")).to_be_hidden()
+
+            open_page = browser.new_page()
+            open_page.goto(live_url)
+            expect(open_page.get_by_role("heading", name="Dashboard")).to_be_visible()
+            expect(open_page.locator("#inbox-bell")).to_be_hidden()
     finally:
         server.should_exit = True

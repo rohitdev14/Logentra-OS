@@ -91,6 +91,12 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | POST | `/api/notifications/channels/{cid}/test` | authenticated | `settings.manage`, unscoped |
 | GET | `/api/notifications/deliveries` | authenticated | `webhooks.manage`, unscoped |
 | POST | `/api/notifications/deliveries/{did}/replay` | authenticated | `webhooks.manage`, unscoped |
+| GET | `/api/notifications/inbox` | authenticated | scoped, browser user session required |
+| POST | `/api/notifications/inbox/read` | authenticated | scoped, browser user session required |
+| GET | `/api/notifications/inbox/unread-count` | authenticated | scoped, browser user session required |
+| DELETE | `/api/notifications/inbox/{iid}` | authenticated | scoped, browser user session required |
+| POST | `/api/notifications/inbox/{iid}/read` | authenticated | scoped, browser user session required |
+| POST | `/api/notifications/inbox/{iid}/unread` | authenticated | scoped, browser user session required |
 | GET | `/api/notifications/prefs` | authenticated | scoped, browser user session required |
 | PUT | `/api/notifications/prefs` | authenticated | scoped, browser user session required |
 | GET | `/api/notifications/rules` | authenticated | `webhooks.manage`, unscoped |

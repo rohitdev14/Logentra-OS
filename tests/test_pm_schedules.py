@@ -81,7 +81,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get(PATH + "/plans").json() == {"plans": []}
         nav, = client.get("/api/bootstrap").json()["modules"]
         assert (nav["name"], nav["label"], nav["permission"]) == ("pm_schedules", "PM schedules", "pm.read")
-        assert migration_revisions(app.state.engine) == ({"0014_notifications", "pm_0003_overdue_notice"}, {"0014_notifications", "pm_0003_overdue_notice"})
+        assert migration_revisions(app.state.engine) == ({"0015_notification_inbox", "pm_0003_overdue_notice"}, {"0015_notification_inbox", "pm_0003_overdue_notice"})
         require_current_revision(app.state.engine)
     config = tmp_path / "pm.yaml"
     config.write_text("modules:\n  enabled: [pm_schedules]\n", encoding="utf-8")
@@ -96,7 +96,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.post("/api/demo").status_code == 200
         assert not inspect(client.app.state.engine).has_table("pm_plans")
         assert {"pm.due", "pm.overdue"}.isdisjoint({item["key"] for item in client.get("/api/notifications/types").json()})
-        assert migration_revisions(client.app.state.engine) == ({"0014_notifications"}, {"0014_notifications"})
+        assert migration_revisions(client.app.state.engine) == ({"0015_notification_inbox"}, {"0015_notification_inbox"})
         assert set(client.get("/api/auth/permissions").json()["permissions"]) == ALL_PERMISSIONS
         role = client.post("/api/roles", json={"name": "local", "permissions": ["equipment.read", "pm.read"]})
         assert role.status_code == 201

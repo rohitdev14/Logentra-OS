@@ -109,6 +109,8 @@ a stable dedupe key. Add recipient hints such as `assignee` when available.
 Use `notifications.notify(db, type_key, draft)` through the
 `logentra_server.notifications` package for sources outside the event bus.
 
+A channel’s `scope` defaults to `user` and identifies how its destination is resolved. Its optional `inline` hook writes the destination inside the fan-out transaction and marks delivery complete without queuing it for the worker.
+
 A `NotificationChannel` declares the public configuration fields, validates
 configuration, resolves the destination from the user, and sends a rendered
 message. Keep credentials in the separate write-only secret argument. Avoid

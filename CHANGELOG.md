@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added a rule-based in-app notification inbox with an unread bell, filters, and read and archive controls.
+
 - Added rule-based email for work-order assignments and PM due and overdue events, plus a work-order assignment webhook.
 
 ## 0.8.6 – PM schedules, admin screens and email notifications

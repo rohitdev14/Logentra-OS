@@ -1188,6 +1188,27 @@ body.login-open .app { display: none; }
 .admin-permissions label { display: inline-block; margin: .25rem .75rem .25rem 0; }
 #admin-users td:last-child .btn { margin: .125rem; }
 
+.inbox-bell-wrap { position: relative; }
+#inbox-bell { display: inline-flex; gap: .35rem; align-items: center; }
+.inbox-badge { min-width: 1.2rem; padding: .05rem .23rem; text-align: center; border-radius: 1rem; border: 1px solid var(--line); }
+.inbox-panel {
+  position: absolute; right: 0; top: calc(100% + .45rem); width: min(26rem, calc(100vw - 1rem));
+  max-height: min(32rem, 70vh); overflow: auto; padding: .9rem; background: var(--surface);
+  color: var(--ink); border: 1px solid var(--line); border-radius: .8rem; box-shadow: var(--shadow-sm);
+}
+.inbox-item { padding: .65rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.inbox-meta { font-size: .78rem; color: var(--muted); }
+.inbox-meta span { text-transform: capitalize; }
+.inbox-body { white-space: pre-wrap; margin: .35rem 0; }
+#inbox-page { min-width: 0; max-width: 72rem; }
+#inbox-page form select { width: 100%; }
+[data-edit-channel="nch_inbox"], [data-test-channel="nch_inbox"], [data-remove-channel="nch_inbox"],
+dialog select[name="kind"] option[value="inbox"] { display: none; }
+@media (max-width: 720px) {
+  .inbox-panel { position: fixed; right: .5rem; top: auto; margin-top: .4rem; }
+  .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
+}
+
   </style>
 </head>
 <body>
@@ -1232,6 +1253,7 @@ body.login-open .app { display: none; }
         <button type="button" data-view="trends"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="lbl">Trends</span></button>
         <button type="button" data-view="logbook"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="lbl">Logs</span></button>
         <button type="button" data-view="records"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="lbl">Records</span></button>
+        <button type="button" data-view="inbox" id="inbox-nav" hidden><span class="lbl">Inbox</span></button>
         <div id="module-nav-operations" style="display:contents"></div>
       </nav>
       <div class="nav-label">Admin</div>
@@ -1272,6 +1294,13 @@ body.login-open .app { display: none; }
             <svg class="icon icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg>
             <svg class="icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           </button>
+          <div class="inbox-bell-wrap" id="inbox-bell-wrap" hidden>
+            <button type="button" class="btn btn-sm" id="inbox-bell" aria-label="Notifications, 0 unread" aria-expanded="false" aria-controls="inbox-panel">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+              <span id="inbox-badge" class="inbox-badge" aria-live="polite" hidden></span>
+            </button>
+            <section id="inbox-panel" class="inbox-panel" aria-label="Recent notifications" hidden></section>
+          </div>
           <button type="button" data-act="goto" data-view="profile" id="qr-profile" class="btn btn-sm" hidden>Profile</button>
           <button type="button" data-act="goto" data-view="settings" data-need-any="settings.manage users.manage" class="btn btn-sm">Settings</button>
           <button type="button" id="logout-btn" class="btn btn-sm" hidden>Sign out</button>
@@ -1679,6 +1708,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       if (token) sessionStorage.setItem(TOKEN_KEY, token);
       else sessionStorage.removeItem(TOKEN_KEY);
     } catch (e) { global.LOGBOOK_TOKEN = token || ""; }
+    if (!token) global.dispatchEvent?.(new Event("logbook:session-cleared"));
   }
 
   async function req(method, path, body, opts) {
@@ -3022,7 +3052,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     const root = document.getElementById("view");
     const v4 = window.LogbookV4;
     const views = {
-      dashboard: viewDashboard, equipment: viewEquipment, templates: viewTemplates,
+      dashboard: viewDashboard, inbox: viewInbox, equipment: viewEquipment, templates: viewTemplates,
       records: viewRecords, recordEdit: viewRecordEdit, logbook: viewLogbook,
       trends: viewTrends, import: viewImport, backup: viewBackup
     };
@@ -3058,6 +3088,8 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       }
       v4.bindFilters();
     }
+    syncInboxChrome();
+    if (ui.view === "inbox") bindInboxPage();
     window.LogentraQR?.bind(ui.view);
     window.LogentraShifts?.bind(ui.view);
   }
@@ -4695,15 +4727,237 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     }
   });
 
+  const notificationPermissions = {workorders: "workorders.read", records: "records.read", approvals: "documents.read",
+    handover: "handover.act", logbook: "readings.read", equipment: "equipment.read"};
+
+  function mayOpenNotificationView(view) {
+    return Object.hasOwn(notificationPermissions, view) && window.LogbookV4?.can(notificationPermissions[view]);
+  }
+
   let notificationLink = new URLSearchParams(window.location.search).get("view");
   async function openNotificationLink() {
-    const permissions = {workorders: "workorders.read", records: "records.read", approvals: "documents.read",
-      handover: "handover.act", logbook: "readings.read", equipment: "equipment.read"};
     const target = notificationLink;
     notificationLink = null;
-    if (!Object.hasOwn(permissions, target) || !window.LogbookV4?.can(permissions[target])) return;
+    if (!mayOpenNotificationView(target)) return;
     ui.view = target;
     await window.LogbookV4.beforeView(target, ui);
+  }
+
+  const inboxRequest = (method, suffix = "", body, params) =>
+    window.LogbookAPI.notifications(method, "inbox" + suffix, body, params);
+  const bellWrap = document.getElementById("inbox-bell-wrap");
+  const bell = document.getElementById("inbox-bell");
+  const bellPanel = document.getElementById("inbox-panel");
+  const inboxNav = document.getElementById("inbox-nav");
+  let inboxToken = null;
+  let inboxTimer;
+  let focusInboxHeading = false;
+
+  function inboxCount(count) {
+    bell.setAttribute("aria-label", `Notifications, ${count} unread`);
+    const badge = document.getElementById("inbox-badge");
+    badge.hidden = count === 0;
+    if (badge.textContent !== (count > 99 ? "99+" : String(count))) {
+      badge.textContent = count > 99 ? "99+" : String(count);
+    }
+  }
+
+  function activeInboxToken() {
+    return state.me?.mode === "user" ? window.LogbookAPI?.getToken() || null : null;
+  }
+
+  function closeInboxPanel(restoreFocus = false) {
+    bellPanel.hidden = true;
+    bellPanel.replaceChildren();
+    bell.setAttribute("aria-expanded", "false");
+    if (restoreFocus && !bellWrap.hidden) bell.focus();
+  }
+
+  function resetInboxChrome() {
+    clearInterval(inboxTimer);
+    inboxToken = null;
+    bellWrap.hidden = inboxNav.hidden = true;
+    closeInboxPanel();
+    inboxCount(0);
+  }
+
+  async function pollInbox() {
+    if (!inboxToken || inboxToken !== activeInboxToken() || document.visibilityState !== "visible") return;
+    const token = inboxToken;
+    try {
+      const result = await inboxRequest("GET", "/unread-count");
+      if (token === inboxToken) inboxCount(result.unread_count);
+    } catch (error) {
+      // Leave the last known count in place until the next poll.
+    }
+  }
+
+  function syncInboxChrome() {
+    const token = activeInboxToken();
+    if (!token) {
+      resetInboxChrome();
+      return;
+    }
+    if (token === inboxToken) return;
+    resetInboxChrome();
+    inboxToken = token;
+    bellWrap.hidden = inboxNav.hidden = false;
+    inboxTimer = setInterval(pollInbox, 60000);
+    pollInbox();
+  }
+
+  function inboxItemView(item) {
+    if (!item.link_path?.startsWith("/?")) return null;
+    const view = new URLSearchParams(item.link_path.slice(2)).get("view");
+    return mayOpenNotificationView(view) ? view : null;
+  }
+
+  function inboxItems(items, compact = false) {
+    if (!items.length) return '<p class="empty">No notifications.</p>';
+    return items.map(item => {
+      const id = esc(item.id);
+      const view = inboxItemView(item);
+      const controls = `<button type="button" class="btn btn-sm" data-inbox-change="${item.read_at == null ? "read" : "unread"}">${item.read_at == null ? "Mark read" : "Mark unread"}</button>`;
+      const title = view ? `<a href="/?view=${esc(view)}" data-inbox-open="${esc(view)}">${esc(item.title)}</a>` : esc(item.title);
+      return `<article class="inbox-item" data-inbox-id="${id}">
+        <strong>${title}</strong>
+        <div class="inbox-meta"><span>${esc(item.severity)}</span> · ${item.read_at == null ? "Unread" : "Read"}
+          · <time>${esc(new Date(item.created_at * 1000).toLocaleString())}</time></div>
+        <p class="inbox-body">${esc(item.body)}</p>
+        <div class="row">${controls}${compact ? "" : '<button type="button" class="btn btn-sm" data-inbox-change="archive">Archive</button>'}</div>
+      </article>`;
+    }).join("");
+  }
+
+  function bindInboxItems(host, refresh, errorBox) {
+    host.onclick = async event => {
+      const button = event.target.closest("[data-inbox-change], [data-inbox-open]");
+      if (!button) return;
+      event.preventDefault();
+      const id = encodeURIComponent(button.closest("[data-inbox-id]").dataset.inboxId);
+      const action = button.dataset.inboxChange || "read";
+      const view = button.dataset.inboxOpen;
+      if (action === "archive" && !window.LogentraAdmin.confirmAction("Archive this notification?")) return;
+      button.disabled = true;
+      try {
+        if (action === "archive") await inboxRequest("DELETE", "/" + id);
+        else await inboxRequest("POST", `/${id}/${action}`);
+        if (!host.isConnected) return;
+        if (view && mayOpenNotificationView(view)) {
+          closeInboxPanel();
+          pollInbox();
+          window.Logbook.goto(view);
+        } else await refresh();
+      } catch (error) {
+        errorBox.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+
+  async function loadInboxPanel() {
+    const token = inboxToken;
+    bellPanel.hidden = false;
+    bell.setAttribute("aria-expanded", "true");
+    bellPanel.innerHTML = '<p>Loading notifications…</p>';
+    try {
+      const data = await inboxRequest("GET", "", undefined, {page_size: 10});
+      if (bellPanel.hidden || token !== inboxToken) return;
+      inboxCount(data.unread_count);
+      bellPanel.innerHTML = `<div class="row spread"><strong>Recent notifications</strong>
+        <a href="#" data-open-inbox>Open inbox</a></div><p role="alert" data-inbox-error></p>
+        <div data-inbox-items>${inboxItems(data.items, true)}</div>`;
+      bindInboxItems(bellPanel.querySelector("[data-inbox-items]"), loadInboxPanel,
+        bellPanel.querySelector("[data-inbox-error]"));
+      bellPanel.querySelector("[data-open-inbox]").onclick = event => {
+        event.preventDefault();
+        closeInboxPanel();
+        focusInboxHeading = true;
+        window.Logbook.goto("inbox");
+      };
+    } catch (error) {
+      if (!bellPanel.hidden && token === inboxToken) bellPanel.textContent = error.message;
+    }
+  }
+
+  bell.onclick = () => bellPanel.hidden ? loadInboxPanel() : closeInboxPanel();
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !bellPanel.hidden) closeInboxPanel(true);
+  });
+  document.addEventListener("click", event => {
+    if (!bellPanel.hidden && !bellWrap.contains(event.target)) closeInboxPanel();
+  });
+  document.addEventListener("visibilitychange", pollInbox);
+  window.addEventListener("focus", pollInbox);
+  window.addEventListener("logbook:session-cleared", resetInboxChrome);
+
+  function viewInbox() {
+    if (!activeInboxToken()) return "<h2>Inbox</h2><p>Sign in to view your inbox.</p>";
+    return `<section id="inbox-page"><h2 tabindex="-1">Inbox</h2><div class="card">
+      ${window.LogentraAdmin.filters(
+        '<label class="fld"><span>Inbox state</span><select name="state" aria-label="Inbox state"><option value="unread">Unread</option><option value="all">All</option></select></label>' +
+        '<label class="fld"><span>Notification type</span><select name="type_key" aria-label="Notification type"><option value="">Any type</option></select></label>')}
+      <button type="button" class="btn" data-read-all>Mark all read</button>
+      <p role="alert" data-inbox-error></p>
+      <div data-inbox-items></div><div class="pager" data-inbox-pager></div></div></section>`;
+  }
+
+  function bindInboxPage() {
+    const page = document.getElementById("inbox-page");
+    if (!page) return;
+    if (focusInboxHeading) {
+      focusInboxHeading = false;
+      page.querySelector("h2").focus();
+    }
+    const form = page.querySelector("form");
+    const items = page.querySelector("[data-inbox-items]");
+    const pager = page.querySelector("[data-inbox-pager]");
+    const errorBox = page.querySelector("[data-inbox-error]");
+    const all = page.querySelector("[data-read-all]");
+    const token = inboxToken;
+    let applied = {state: "unread"};
+    let currentPage = 1;
+    let request = 0;
+    async function load(number = 1) {
+      const selection = ++request;
+      try {
+        const data = await inboxRequest("GET", "", undefined, {...applied, page: number});
+        if (!page.isConnected || token !== inboxToken || selection !== request) return;
+        if (!data.items.length && number > 1) return load(number - 1);
+        currentPage = number;
+        errorBox.textContent = "";
+        inboxCount(data.unread_count);
+        all.disabled = data.unread_count === 0;
+        items.innerHTML = inboxItems(data.items);
+        pager.innerHTML = window.LogentraAdmin.pager("notice-inbox-page", data);
+        pager.querySelectorAll("button").forEach(button => {
+          button.onclick = () => load(Number(button.dataset.page));
+        });
+      } catch (error) {
+        if (selection === request) errorBox.textContent = error.message;
+      }
+    }
+    window.LogbookAPI.notifications("GET", "types").then(types => {
+      for (const type of types) form.elements.type_key.add(new Option(type.title, type.key));
+    }).catch(error => { errorBox.textContent = error.message; });
+    form.onsubmit = event => {
+      event.preventDefault();
+      applied = Object.fromEntries(new FormData(form));
+      return load();
+    };
+    all.onclick = async () => {
+      all.disabled = true;
+      try {
+        await inboxRequest("POST", "/read", {all: true});
+        await load();
+      } catch (error) {
+        errorBox.textContent = error.message;
+        all.disabled = false;
+      }
+    };
+    bindInboxItems(items, () => load(currentPage), errorBox);
+    load();
   }
 
   async function init() {

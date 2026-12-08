@@ -14,6 +14,7 @@ from logentra_server.domain_events import DomainEvent
 from logentra_server.models import Setting
 
 from .email import EMAIL
+from .inbox import INBOX
 from .types import CORE_TYPES, Draft, Message, NotificationChannel, NotificationType
 
 __all__ = ["Draft", "Message", "NotificationChannel", "NotificationType", "notify", "registry"]
@@ -46,7 +47,7 @@ def registry() -> Registry:
     with _lock:
         if _registry is None or _manifest_snapshot is not enabled:
             types = (*CORE_TYPES, *(item for manifest in enabled for item in manifest.notification_types))
-            channels = (EMAIL, *(item for manifest in enabled for item in manifest.notification_channels))
+            channels = (EMAIL, INBOX, *(item for manifest in enabled for item in manifest.notification_channels))
             _registry = Registry(_index(types), _index(channels))
             _manifest_snapshot = enabled
         return _registry

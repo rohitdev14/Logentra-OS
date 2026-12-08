@@ -57,6 +57,8 @@ class NotificationChannel:
     send: Callable[[dict, str, str, Message], None]
     missing_target: str = "Missing or invalid destination"
     config_secret_env: tuple[str, ...] = ()
+    scope: str = "user"
+    inline: Callable | None = None
 
 
 def _label(value):

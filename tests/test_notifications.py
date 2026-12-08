@@ -358,3 +358,221 @@ def test_assignment_notices_respect_identity_and_location(notices):
         body = db.get(Delivery, deliveries[0]["id"]).body
         assert all(fact in body for fact in ("P-101", "Priority: high", "Pump House", "2026-01-01"))
         assert "person@" not in body and "Omit this comment" not in body
+
+
+def test_inline_inbox_fanout_respects_existing_rules_and_transaction(notices, monkeypatch):
+    from logentra_server.notifications.inbox import CHANNEL_ID, InboxItem
+    from logentra_server.notifications import outbox
+
+    site = notices.post("/api/sites", json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]}).json()
+    annex = notices.post("/api/sites", json={"name": "Northbrook Annex"}).json()
+    location = {"site_id": site["id"], "area_id": site["areas"][0]["id"]}
+    operator = user(notices, "pump-tech", email=False, **location)
+    user(notices, "annex-tech", site_id=annex["id"])
+    denied = user(notices, "ingest-only", role="ingest", **location)
+    factory = notices.app.state.SessionLocal
+    draft = Draft("Pump reading", ("Equipment: P-101",), "oor:pump:flow", "/?view=logbook",
+                  **location, assignee=operator["id"])
+    with factory.begin() as db:
+        assert notify(db, "out_of_range", draft) == 0
+    rule(notices, CHANNEL_ID, "out_of_range", "role", operator["role_id"])
+    rule(notices, CHANNEL_ID, "out_of_range", "user", denied["id"])
+    rule(notices, CHANNEL_ID, "handover.escalated", "user", operator["id"])
+    with factory() as db:
+        assert notify(db, "out_of_range", draft) == 1
+        item = db.query(InboxItem).one()
+        delivery = db.get(Delivery, item.delivery_id)
+        assert item.user_id == operator["id"] and item.link_path == "/?view=logbook"
+        assert (delivery.state, delivery.available_at, delivery.finished_at) == ("delivered", None, delivery.created_at)
+        db.rollback()
+    with factory.begin() as db:
+        assert db.query(InboxItem).count() == db.query(Delivery).count() == 0
+        assert notify(db, "out_of_range", draft) == 1
+        assert notify(db, "out_of_range", draft) == 0
+        db.add_all([Preference(user_id=operator["id"], type_key=key, disabled=1)
+                    for key in ("out_of_range", "handover.escalated")])
+    with factory.begin() as db:
+        assert notify(db, "out_of_range", replace(draft, dedupe_key="different")) == 0
+        assert notify(db, "handover.escalated", draft) == 1
+        assert {row.user_id for row in db.query(InboxItem)} == {operator["id"]}
+        assert db.query(Delivery).filter_by(type_key="out_of_range").one().suppressed_count == 1
+
+    def failed_inline(db, delivery, user, draft, message):
+        original.inline(db, delivery, user, draft, message)
+        raise RuntimeError("Inbox insert failed")
+
+    registered = registry()
+    original = registered.channels["inbox"]
+    broken = replace(original, inline=failed_inline)
+    monkeypatch.setattr(outbox, "registry", lambda: replace(registered, channels={**registered.channels, "inbox": broken}))
+    with factory.begin() as db:
+        db.add(Setting(key="inbox-test-write", value="intact", updated_at="2026-01-01"))
+        assert notify(db, "handover.escalated", draft) == 0
+    with factory() as db:
+        assert db.get(Setting, "inbox-test-write").value == "intact"
+        assert db.query(InboxItem).count() == db.query(Delivery).count() == 2
+
+    notices.app.state.settings.demo_mode = True
+    with factory.begin() as db:
+        assert notify(db, "handover.escalated", draft) == 0
+
+
+def test_inbox_quiet_event_and_example_content(notices):
+    from logentra_server.notifications.inbox import CHANNEL_ID, InboxItem
+    from logentra_server.models import User
+
+    operator = user(notices, "pump-tech", email=False)
+    rule(notices, CHANNEL_ID, "out_of_range", "user", operator["id"])
+    with notices.app.state.SessionLocal.begin() as db:
+        db.add(Equipment(id="quiet-pump", tag="P-101", created_at="2026-01-01", updated_at="2026-01-01"))
+        db.flush()
+        db.add(Reading(id="quiet-reading", entry_id="quiet-entry", equipment_id="quiet-pump", parameter_key="flow",
+                       value=100, ts="2026-01-01", created_at="2026-01-01"))
+        db.flush()
+        get_bus().publish(db, ReadingOutOfRange("quiet-reading", "quiet-pump", "P-101", "flow", "Flow", quiet=True))
+        assert db.query(InboxItem).count() == 0
+        for definition in registry().types.values():
+            example = definition.sample()
+            transport = registry().channels["inbox"]
+            delivery = Delivery(id=f"sample:{definition.key}", user_id=operator["id"], type_key=definition.key, created_at=0)
+            transport.inline(db, delivery, db.get(User, operator["id"]), example, render(db, example))
+            item = next(row for row in db.new if isinstance(row, InboxItem) and row.id == delivery.id)
+            assert "P-101" in item.body and "@" not in item.body
+            assert not any(sum(ch.isdigit() for ch in word) >= 10 for word in item.body.split())
+            db.expunge(item)
+            db.expunge(delivery)
+
+
+def test_builtin_inbox_channel_guards(notices):
+    path = BASE + "/channels/nch_inbox"
+    assert notices.get(path).json()["name"] == "In-app inbox"
+    assert notices.delete(path).status_code == 409
+    for body in ({"enabled": False}, {"kind": "email"}):
+        assert notices.patch(path, json=body).status_code == 409
+    assert notices.post(BASE + "/channels", json={"kind": "inbox", "name": "Duplicate", "config": {}}).status_code == 409
+    assert notices.get(BASE + "/inbox").status_code == 403
+
+
+def test_inbox_api_rechecks_ownership_permissions_and_scope(settings):
+    from logentra_server.notifications.inbox import CHANNEL_ID, InboxItem
+
+    settings.auth_mode = "users"
+    settings.bootstrap_admin_username = "admin"
+    settings.bootstrap_admin_password = "northbrook-admin"
+    settings.role = "web"
+    app = create_app(settings)
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
+        def headers(name, password):
+            response = client.post("/api/auth/login", json={"username": name, "password": password})
+            return {"Authorization": "Bearer " + response.json()["token"]}
+
+        admin = headers("admin", "northbrook-admin")
+        client.headers.update(admin)
+        site = client.post("/api/sites", json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]}).json()
+        annex = client.post("/api/sites", json={"name": "Northbrook Annex"}).json()
+        location = {"site_id": site["id"], "area_id": site["areas"][0]["id"]}
+        operator = user(client, "pump-tech")
+        other = user(client, "other-tech", **location)
+        for account in (operator, other):
+            rule(client, CHANNEL_ID, "*", "user", account["id"])
+        token = headers("pump-tech", "northbrook-test-pass")
+        key = client.post(f"/api/users/{operator['id']}/api-keys", json={}, headers=admin)
+        with app.state.SessionLocal.begin() as db:
+            notify(db, "workorder.created", Draft("Inspect P-101", (), "order", **location))
+            notify(db, "out_of_range", Draft("Pump reading", (), "reading", **location))
+            db.add(InboxItem(id="unknown-item", user_id=operator["id"], type_key="removed.type", title="Hidden",
+                             body="", link_path="", dedupe_key="", created_at=0))
+        path = BASE + "/inbox"
+        if key.status_code >= 300:
+            pytest.fail(key.text)
+        client.headers.clear()
+        assert client.get(path, headers={"X-API-Key": key.json()["key"]}).status_code == 403
+        client.headers.update(token)
+        first = client.get(path, params={"page_size": 1}).json()
+        second = client.get(path, params={"page_size": 1, "page": 2}).json()
+        assert first["total"] == first["unread_count"] == 2
+        assert first["items"][0]["id"] != second["items"][0]["id"]
+        assert client.get(path, params={"state": "unknown"}).status_code == 422
+        assert client.get(path, params={"type_key": "out_of_range"}).json()["total"] == 1
+        iid = first["items"][0]["id"]
+        assert client.post(f"{path}/{iid}/read").status_code == 200
+        old = client.get(path).json()["items"][0]["read_at"]
+        assert client.post(f"{path}/{iid}/read").status_code == 200
+        assert client.get(path).json()["items"][0]["read_at"] == old
+        assert client.get(path + "/unread-count").json() == {"unread_count": 1}
+        assert client.post(f"{path}/{iid}/unread").status_code == 200
+        other_id = client.get(path, headers=headers("other-tech", "northbrook-test-pass")).json()["items"][0]["id"]
+        assert client.post(f"{path}/{other_id}/read").status_code == 404
+        assert client.post(path + "/read", json={"ids": [iid, other_id]}).json() == {"updated": 1}
+        assert client.post(path + "/read", json={"all": True}).json() == {"updated": 1}
+        assert client.get(path, params={"state": "unread"}).json()["total"] == 0
+
+        assert client.patch(f"/api/users/{operator['id']}", json={"site_id": annex["id"]}, headers=admin).status_code == 200
+        assert client.get(path).json()["total"] == 0
+        assert client.delete(f"{path}/{iid}").status_code == 404
+        assert client.patch(f"/api/users/{operator['id']}", json={"site_id": None, "role": "ingest"}, headers=admin).status_code == 200
+        assert client.get(path).json()["total"] == 0
+        assert client.post(f"{path}/{iid}/unread").status_code == 404
+        assert client.patch(f"/api/users/{operator['id']}", json={"role": "technician"}, headers=admin).status_code == 200
+        assert client.delete(f"{path}/{iid}").status_code == 200
+        assert client.get(path).json()["total"] == 1
+
+
+def test_inbox_retention(notices):
+    from logentra_server.notifications.inbox import InboxItem
+
+    one = user(notices, "pump-tech")
+    two = user(notices, "spare-tech")
+    now = time.time()
+    day = 86400
+
+    def item(identifier, user_id, created_at, **states):
+        return InboxItem(id=identifier, user_id=user_id, created_at=created_at, type_key="out_of_range",
+                         title="P-101", body="", link_path="", dedupe_key="", **states)
+
+    factory = notices.app.state.SessionLocal
+    with factory.begin() as db:
+        db.add_all(item(f"inbox-{i}", one["id"], now - i) for i in range(502))
+        db.add_all([
+            item("old-read", two["id"], now - 31 * day, read_at=now),
+            item("old-unread", two["id"], now - 91 * day),
+            item("unread-keep", two["id"], now - 31 * day),
+            item("archived", two["id"], now, archived_at=now),
+        ])
+    with factory.begin() as db:
+        purge(db, now)
+        assert db.query(InboxItem).filter_by(user_id=one["id"]).count() == 500
+        assert db.get(InboxItem, "inbox-499") is not None
+        assert db.get(InboxItem, "inbox-500") is None
+        assert db.query(InboxItem.id).filter_by(user_id=two["id"]).all() == [("unread-keep",)]
+
+
+def test_inbox_migration_preserves_referencing_rules(database_url, settings):
+    from alembic import command
+    from logentra_server.database import alembic_config
+    from logentra_server.notifications.inbox import CHANNEL_ID
+
+    settings.database_url = database_url
+    settings.role = "web"
+    with modules.use_modules(settings):
+        app = create_app(settings)
+        factory = app.state.SessionLocal
+        config = alembic_config(database_url, settings=settings)
+        with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
+            operator = user(client, "pump-tech")
+            created = rule(client, CHANNEL_ID, "*", "user", operator["id"])
+            try:
+                command.downgrade(config, "0014_notifications")
+                with factory() as db:
+                    assert db.get(Channel, CHANNEL_ID) is not None
+                assert not inspect(app.state.engine).has_table("notification_inbox")
+                command.upgrade(config, "0015_notification_inbox")
+                command.upgrade(config, "0015_notification_inbox")
+                with factory() as db:
+                    assert db.query(Channel).filter_by(kind="inbox").count() == 1
+                assert client.delete(BASE + "/rules/" + created["id"]).status_code == 200
+                command.downgrade(config, "0014_notifications")
+                with factory() as db:
+                    assert db.get(Channel, CHANNEL_ID) is None
+            finally:
+                command.upgrade(config, "0015_notification_inbox")

@@ -66,6 +66,7 @@ __CSS__
         <button type="button" data-view="trends"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="lbl">Trends</span></button>
         <button type="button" data-view="logbook"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="lbl">Logs</span></button>
         <button type="button" data-view="records"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span class="lbl">Records</span></button>
+        <button type="button" data-view="inbox" id="inbox-nav" hidden><span class="lbl">Inbox</span></button>
         <div id="module-nav-operations" style="display:contents"></div>
       </nav>
       <div class="nav-label">Admin</div>
@@ -106,6 +107,13 @@ __CSS__
             <svg class="icon icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg>
             <svg class="icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           </button>
+          <div class="inbox-bell-wrap" id="inbox-bell-wrap" hidden>
+            <button type="button" class="btn btn-sm" id="inbox-bell" aria-label="Notifications, 0 unread" aria-expanded="false" aria-controls="inbox-panel">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+              <span id="inbox-badge" class="inbox-badge" aria-live="polite" hidden></span>
+            </button>
+            <section id="inbox-panel" class="inbox-panel" aria-label="Recent notifications" hidden></section>
+          </div>
           <button type="button" data-act="goto" data-view="profile" id="qr-profile" class="btn btn-sm" hidden>Profile</button>
           <button type="button" data-act="goto" data-view="settings" data-need-any="settings.manage users.manage" class="btn btn-sm">Settings</button>
           <button type="button" id="logout-btn" class="btn btn-sm" hidden>Sign out</button>

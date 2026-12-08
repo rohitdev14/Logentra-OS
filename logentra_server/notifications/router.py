@@ -4,12 +4,12 @@ import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from logentra_server import service
+from logentra_server import authz, service
 from logentra_server.auth import Principal
 from logentra_server.models import Role, User
 from logentra_server.pagination import clamp_page, count_rows, page_result
@@ -18,6 +18,7 @@ from logentra_server.utils import dumps, loads, uid
 
 from . import configuration_secret, registry, render
 from .email import plausible_email
+from .inbox import CHANNEL_ID, INBOX, InboxItem
 from .models import Channel, Delivery, Preference, Rule
 from .outbox import replay, transport_error
 from .types import Draft
@@ -54,6 +55,29 @@ class TestSend(BaseModel):
 
 class OwnPreferences(BaseModel):
     disabled: list[str] = Field(max_length=500)
+
+
+class ReadInbox(BaseModel):
+    ids: list[str] | None = Field(None, min_length=1, max_length=500)
+    all: bool = False
+
+    @model_validator(mode="after")
+    def choose_items(self):
+        if self.all == (self.ids is not None):
+            raise ValueError("Choose item IDs or all items")
+        return self
+
+
+def _visible_inbox(db, principal):
+    permitted = [key for key, item in registry().types.items() if principal.can(item.permission)]
+    query = db.query(InboxItem).filter(InboxItem.user_id == principal.user_id,
+                                       InboxItem.archived_at.is_(None), InboxItem.type_key.in_(permitted))
+    return authz.scope_query(query, InboxItem, principal)
+
+
+def _inbox_view(item):
+    return {key: getattr(item, key) for key in
+            ("id", "type_key", "severity", "title", "body", "link_path", "created_at", "read_at")}
 
 
 def _get(db, model, identifier, label):
@@ -165,6 +189,8 @@ def build_router(get_db, get_principal, settings):
 
     @router.post("/channels", status_code=201)
     def create_channel(body: ChannelChange, db=Depends(get_db), principal=Depends(channel_admin)):
+        if body.kind == INBOX.key:
+            raise HTTPException(409, "The built-in inbox channel already exists")
         if body.kind not in registry().channels or body.name is None or body.config is None:
             raise HTTPException(422, "Channel kind, name and configuration are required")
         row = Channel(id=uid("nch"), kind=body.kind, enabled=1, config="{}", secret="")
@@ -181,6 +207,8 @@ def build_router(get_db, get_principal, settings):
     @router.patch("/channels/{cid}")
     def patch_channel(cid: str, body: ChannelChange, db=Depends(get_db), principal=Depends(channel_admin)):
         row = _get(db, Channel, cid, "Channel")
+        if cid == CHANNEL_ID and (body.enabled is False or body.kind not in (None, INBOX.key)):
+            raise HTTPException(409, "The built-in inbox channel cannot be disabled or changed to another kind")
         fields = _update_channel(row, body)
         if fields:
             _audit(db, principal, "update", "channel", cid, fields)
@@ -190,6 +218,8 @@ def build_router(get_db, get_principal, settings):
     @router.delete("/channels/{cid}")
     def delete_channel(cid: str, db=Depends(get_db), principal=Depends(channel_admin)):
         row = _get(db, Channel, cid, "Channel")
+        if cid == CHANNEL_ID:
+            raise HTTPException(409, "The built-in inbox channel cannot be deleted")
         if db.query(Rule.id).filter_by(channel_id=cid).first():
             raise HTTPException(409, "Remove rules using this channel first")
         db.delete(row)
@@ -205,6 +235,8 @@ def build_router(get_db, get_principal, settings):
         transport = registry().channels.get(row.kind)
         if transport is None or not row.enabled:
             raise HTTPException(409, "Enable a configured channel before testing")
+        if transport.inline is not None:
+            raise HTTPException(409, "Test sends require an external notification channel")
         user = db.get(User, principal.user_id) if principal.user_id else None
         target = plausible_email(body.address) if body.address is not None else transport.destination(user) if user else None
         if not target:
@@ -295,6 +327,56 @@ def build_router(get_db, get_principal, settings):
         _audit(db, principal, "replay", "delivery", did, ("reason", "state"))
         db.commit()
         return {"id": did, "state": "pending"}
+
+    @router.get("/inbox")
+    def list_inbox(state: Literal["unread", "all"] = "all", page: int = 1, page_size: int = 20,
+                   type_key: str | None = None, db=Depends(get_db), principal=Depends(own_user)):
+        visible = _visible_inbox(db, principal)
+        unread = visible.filter(InboxItem.read_at.is_(None))
+        query = unread if state == "unread" else visible
+        if type_key is not None:
+            query = query.filter(InboxItem.type_key == type_key)
+        page, page_size = clamp_page(page, page_size)
+        items = query.order_by(InboxItem.created_at.desc(), InboxItem.id.desc()).offset(
+            (page - 1) * page_size,
+        ).limit(page_size)
+        return {**page_result([_inbox_view(item) for item in items], count_rows(query, InboxItem.id), page, page_size),
+                "unread_count": count_rows(unread, InboxItem.id)}
+
+    @router.get("/inbox/unread-count")
+    def inbox_count(db=Depends(get_db), principal=Depends(own_user)):
+        unread = _visible_inbox(db, principal).filter(InboxItem.read_at.is_(None))
+        return {"unread_count": count_rows(unread, InboxItem.id)}
+
+    @router.post("/inbox/read")
+    def read_inbox(body: ReadInbox, db=Depends(get_db), principal=Depends(own_user)):
+        query = _visible_inbox(db, principal).filter(InboxItem.read_at.is_(None))
+        if body.ids is not None:
+            query = query.filter(InboxItem.id.in_(body.ids))
+        updated = query.update({InboxItem.read_at: time.time()}, synchronize_session=False)
+        db.commit()
+        return {"updated": updated}
+
+    def change_inbox_item(db, principal, iid, changes):
+        query = _visible_inbox(db, principal).filter(InboxItem.id == iid)
+        if not query.update(changes, synchronize_session=False):
+            raise HTTPException(404, "Inbox item not found")
+        db.commit()
+        return {"ok": True}
+
+    @router.post("/inbox/{iid}/read")
+    def read_inbox_item(iid: str, db=Depends(get_db), principal=Depends(own_user)):
+        from sqlalchemy import func
+
+        return change_inbox_item(db, principal, iid, {InboxItem.read_at: func.coalesce(InboxItem.read_at, time.time())})
+
+    @router.post("/inbox/{iid}/unread")
+    def unread_inbox_item(iid: str, db=Depends(get_db), principal=Depends(own_user)):
+        return change_inbox_item(db, principal, iid, {InboxItem.read_at: None})
+
+    @router.delete("/inbox/{iid}")
+    def archive_inbox_item(iid: str, db=Depends(get_db), principal=Depends(own_user)):
+        return change_inbox_item(db, principal, iid, {InboxItem.archived_at: time.time()})
 
     def prefs(db, principal):
         disabled = {row.type_key for row in db.query(Preference).filter_by(user_id=principal.user_id, disabled=1)}

@@ -13,6 +13,7 @@
       if (token) sessionStorage.setItem(TOKEN_KEY, token);
       else sessionStorage.removeItem(TOKEN_KEY);
     } catch (e) { global.LOGBOOK_TOKEN = token || ""; }
+    if (!token) global.dispatchEvent?.(new Event("logbook:session-cleared"));
   }
 
   async function req(method, path, body, opts) {

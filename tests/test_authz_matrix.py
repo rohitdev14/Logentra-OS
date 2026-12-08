@@ -53,6 +53,8 @@ def matrix(tmp_path_factory):
     timestamp = utc_text(now)
     headers = {"anonymous": {}}
     phones = {}
+    from logentra_server.notifications.inbox import InboxItem
+
     with app.state.SessionLocal() as db:
         demo.load_demo(db, storage=app.state.storage)
         roles = {role.name: role for role in db.query(Role)}
@@ -63,6 +65,9 @@ def matrix(tmp_path_factory):
                         created_at=timestamp, updated_at=timestamp)
             db.add(user)
             db.flush()
+            db.add(InboxItem(id=f"matrix-inbox-{actor}", user_id=user.id, type_key="out_of_range",
+                             title="Pump reading", body="P-101", link_path="", created_at=now.timestamp(),
+                             dedupe_key="", site_id=user.site_id, area_id=user.area_id))
             raw, _ = create_session(db, user.id)
             headers[actor] = {"Authorization": f"Bearer {raw}"}
             phone, _ = create_session(db, user.id, kind="phone")
@@ -215,6 +220,8 @@ def route_values(template, actor, phones, objects):
     )
     if "/areas/{aid}" in template:
         ids["sid"], ids["aid"] = SITE, OWN_AREA
+    if "/notifications/inbox/{iid}" in template:
+        ids["iid"] = f"matrix-inbox-{actor}"
     if "/notifications/" in template:
         ids.update(cid="matrix-channel", rid="matrix-notice-rule", did="matrix-notice-delivery")
     if "/roles/" in template:
@@ -336,6 +343,9 @@ def test_role_route_matrix(matrix, actor):
         client.cookies.clear()
         allowed = expected_access(policy, actor, ids)
         valid = 200 <= response.status_code < 300 or response.status_code in {400, 409, 415, 422}
+        if actor == "ingest" and "/notifications/inbox/{iid}" in template:
+            # Ingest has a session but lacks the permission for the seeded item.
+            valid = response.status_code == 404
         # An anonymous request can hit dependent resource validation on public routes.
         if (allowed and not valid) or (not allowed and response.status_code not in {401, 403}):
             failures.append((method, template, allowed, response.status_code, response.text[:220]))

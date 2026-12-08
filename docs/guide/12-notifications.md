@@ -33,6 +33,14 @@ Rules and delivery history require installation-wide `webhooks.manage` access. E
 
 A Work order assigned rule can email the new assignee. People who assign an order to themselves do not receive that assignment email. PM due applies when a work order is created for a calendar or meter occurrence. PM overdue applies once per calendar occurrence after the site-local due date, while the work order remains open. An upgrade records existing overdue occurrences without sending overdue email for them. These notices link to the Work orders view.
 
+### Read notifications in the app
+
+Choose the In-app inbox channel in a rule to deliver notifications inside the app. The inbox uses the same audience, permissions, location, throttle and preferences as email rules. A recipient can use the inbox without an email address.
+
+After signing in, open the notification bell for the latest items and their unread count. Choose **Open inbox** for the full list. Filter by Unread, All or notification type. You can **Mark read**, **Mark unread**, **Mark all read** or **Archive** items. Opening a linked item marks it read and takes you to the matching view if you still have access.
+
+Inbox cleanup removes archived items, read items older than 30 days, and any item older than 90 days. Each user keeps up to 500 recent items.
+
 ### Set your preferences
 
 Open **Profile** and find **My notifications**. Select the notification types you want to opt out of and choose **Save preferences**. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.

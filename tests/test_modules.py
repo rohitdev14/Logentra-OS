@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SEARCH_PATH = Path(__file__).with_name("modules")
 PERMISSION = "seam_sample.read"
 ENTRY_PATH = "/api/seam_sample/entries"
-CORE_HEAD = "0014_notifications"
+CORE_HEAD = "0015_notification_inbox"
 SAMPLE_HEAD = "seam_sample_0001"
 
 
