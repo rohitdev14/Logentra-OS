@@ -10,6 +10,8 @@ from logentra_server import domain_events as event
 from logentra_server.models import Area, Document, Equipment, Reading, Record, User, WorkOrder
 from logentra_server.shift_models import Handover
 
+SECRET_ENV = re.compile(r"LOGENTRA_NOTIFY_[A-Z0-9_]{1,48}")
+
 
 @dataclass(frozen=True, slots=True)
 class Draft:
@@ -45,6 +47,12 @@ class Message:
     subject: str
     body: str
     html: str
+    facts: tuple[str, ...] = ()
+    link: str = ""
+    severity: str = "info"
+    delivery_id: str = ""
+    type_key: str = ""
+    created_at: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,11 +62,17 @@ class NotificationChannel:
     fields: tuple[dict, ...]
     validate: Callable[[dict], dict]
     destination: Callable[[User], str | None]
-    send: Callable[[dict, str, str, Message], None]
+    send: Callable[..., None]
     missing_target: str = "Missing or invalid destination"
     config_secret_env: tuple[str, ...] = ()
     scope: str = "user"
     inline: Callable | None = None
+    net: bool = False
+    classify: Callable | None = None
+    describe: Callable | None = None
+    validate_secret: Callable | None = None
+    secret_label: str = "Password"
+    description: str = ""
 
 
 def _label(value):

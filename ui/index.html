@@ -1202,8 +1202,6 @@ body.login-open .app { display: none; }
 .inbox-body { white-space: pre-wrap; margin: .35rem 0; }
 #inbox-page { min-width: 0; max-width: 72rem; }
 #inbox-page form select { width: 100%; }
-[data-edit-channel="nch_inbox"], [data-test-channel="nch_inbox"], [data-remove-channel="nch_inbox"],
-dialog select[name="kind"] option[value="inbox"] { display: none; }
 @media (max-width: 720px) {
   .inbox-panel { position: fixed; right: .5rem; top: auto; margin-top: .4rem; }
   .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
@@ -5653,30 +5651,42 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   }
 
   function editNotificationChannel(channel, catalogue, refresh) {
+    if (channel?.built_in) return;
+    const kinds = catalogue.filter(kind => kind.creatable !== false);
     const panel = dialog(channel ? "Edit channel" : "Add channel", form(
       input("name", "Channel name", "text", channel?.name, "required") +
-      select("kind", "Channel kind", catalogue.map(kind => ({id: kind.key, name: kind.title})), channel?.kind) +
+      select("kind", "Channel kind", kinds.map(kind => ({id: kind.key, name: kind.title})), channel?.kind) +
       '<div data-channel-config></div>' +
-      label("Enabled", `<input type="checkbox" name="enabled" ${!channel || channel.enabled ? "checked" : ""}>`) +
-      (channel?.secret_managed ? "<p>Password managed by config.</p>" :
-        input("secret", channel?.has_secret ? "New password (optional)" : "Password (optional)", "password", "",
-          'autocomplete="new-password"')), channel ? "Save channel" : "Create channel"));
+      label("Enabled", `<input type="checkbox" name="enabled" ${!channel || channel.enabled ? "checked" : ""}>`),
+      channel ? "Save channel" : "Create channel"));
     const editor = panel.querySelector("form");
     const kind = editor.elements.kind;
     kind.disabled = Boolean(channel);
-    const current = () => catalogue.find(item => item.key === (channel?.kind || kind.value));
+    const current = () => kinds.find(item => item.key === (channel?.kind || kind.value));
     function showFields() {
-      editor.querySelector("[data-channel-config]").innerHTML = (current()?.fields || []).map(field => {
+      const definition = current();
+      const secretLabel = definition?.secret_label || "Password";
+      const fields = (definition?.fields || []).map(field => {
         const value = channel?.config[field.key] ?? field.default;
+        if (field.write_only) {
+          return input("config_" + field.key, field.label, "password", "",
+            channel ? 'autocomplete="new-password"' : 'required autocomplete="new-password"');
+        }
         return field.options ? select("config_" + field.key, field.label,
           field.options.map(option => ({id: option, name: option})), value) :
           input("config_" + field.key, field.label, field.type || "text", value);
       }).join("");
+      editor.querySelector("[data-channel-config]").innerHTML =
+        (definition?.description ? `<p>${esc(definition.description)}</p>` : "") + fields +
+        (channel?.secret_managed ? "<p>Managed by config</p>" :
+          input("secret", secretLabel === "Password" ? (channel?.has_secret ? "New password (optional)" : "Password (optional)") : secretLabel, "password", "",
+            'autocomplete="new-password"'));
     }
     kind.onchange = showFields;
     showFields();
     bindForm(editor, async data => {
-      const config = Object.fromEntries(current().fields.map(field => [field.key, data["config_" + field.key]]));
+      const config = Object.fromEntries(current().fields.filter(field => !field.write_only || data["config_" + field.key])
+        .map(field => [field.key, data["config_" + field.key]]));
       const body = {name: data.name, kind: current().key, config, enabled: Boolean(data.enabled)};
       if (data.secret) body.secret = data.secret;
       await api.notifications(channel ? "PATCH" : "POST",
@@ -5688,7 +5698,8 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
 
   function testNotificationChannel(channel) {
     const panel = dialog("Send test notification", form(
-      input("address", "Test recipient (optional)", "email"), "Send test"));
+      channel.scope === "room" ? "<p>Posts a sample message to the chat room.</p>" :
+        input("address", "Test recipient (optional)", "email"), "Send test"));
     bindForm(panel.querySelector("form"), async ({address}) => {
       await api.notifications("POST", "channels/" + encodeURIComponent(channel.id) + "/test", address ? {address} : {});
       panel.close();
@@ -5699,11 +5710,12 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
   async function loadNotificationChannels(host) {
     const {items, catalogue} = await api.notifications("GET", "channels");
     host.innerHTML = '<button type="button" class="btn" data-add-channel>Add channel</button>' +
-      table(["Name", "Kind", "Status", "Password", "Actions"], items.map(channel => [
+      table(["Name", "Kind", "Status", "Secret", "Destination", "Actions"], items.map(channel => [
         esc(channel.name), esc(catalogue.find(type => type.key === channel.kind)?.title || channel.kind),
         channel.enabled ? "Enabled" : "Disabled",
         channel.secret_managed ? "Managed by config" : channel.has_secret ? "Set" : "Unset",
-        button("edit-channel", channel.id, "Edit channel") + " " +
+        esc(channel.describe || "—"),
+        channel.built_in ? "" : button("edit-channel", channel.id, "Edit channel") + " " +
         (channel.enabled ? button("test-channel", channel.id, "Send test") + " " : "") +
         button("remove-channel", channel.id, "Delete channel"),
       ]), "No notification channels.");
@@ -5744,7 +5756,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
       select("type_key", "Notification type", [{id: "*", name: "All types"}, ...types], rule?.type_key, "Choose a type") +
       select("channel_id", "Channel", choices.channels, rule?.channel_id, "Choose a channel") +
       select("audience", "Audience", ruleAudiences, rule?.audience) +
-      select("target", "Target", [], "", "Choose a target") +
+      `<div data-rule-target>${select("target", "Target", [], "", "Choose a target")}</div>` +
       locationFields(sites, rule || {}) +
       input("throttle_seconds", "Throttle (seconds, blank uses type default)", "number", rule?.throttle_seconds, 'min="0" max="2592000"') +
       label("Enabled", `<input type="checkbox" name="enabled" ${!rule || rule.enabled ? "checked" : ""}>`),
@@ -5753,9 +5765,18 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
     bindLocation(editor, sites, "All areas");
     const audience = editor.elements.audience;
     const targets = {role: choices.roles, user: choices.users, dynamic: dynamicTargets};
-    const populate = value => { editor.elements.target.innerHTML = options(targets[audience.value], value, "Choose a target"); };
-    audience.onchange = () => populate("");
-    populate(rule?.target);
+    const roomAudience = [{id: "room", name: "Chat room"}];
+    const targetHost = editor.querySelector("[data-rule-target]");
+    const populate = (value, selected) => {
+      const room = choices.channels.find(channel => channel.id === editor.elements.channel_id.value)?.scope === "room";
+      audience.innerHTML = options(room ? roomAudience : ruleAudiences, room ? "room" : selected);
+      targetHost.innerHTML = room
+        ? '<input type="hidden" name="target" value="-"><p>Everyone in the room can read what this rule sends.</p>'
+        : select("target", "Target", targets[audience.value], value, "Choose a target");
+    };
+    audience.onchange = () => populate("", audience.value);
+    editor.elements.channel_id.onchange = () => populate("", audience.value);
+    populate(rule?.target, rule?.audience);
     bindForm(editor, async data => {
       data.site_id ||= null;
       data.area_id ||= null;
@@ -5782,7 +5803,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         return [
           esc(name(typeChoices, rule.type_key, rule.type_key === "*" ? "All types" : rule.type_key)),
           esc(name(choices.channels, rule.channel_id, rule.channel_id)),
-          esc(name(targets[rule.audience], rule.target, rule.target)), esc(site?.name || "All sites"),
+          esc(rule.audience === "room" ? "Chat room" : name(targets[rule.audience], rule.target, rule.target)), esc(site?.name || "All sites"),
           esc(name(site?.areas || [], rule.area_id, "All areas")), rule.enabled ? "Enabled" : "Disabled",
           button("edit-rule", rule.id, "Edit rule") + " " + button("remove-rule", rule.id, "Delete rule"),
         ];
@@ -5815,7 +5836,7 @@ window.STARTER_PACKS = [{"id": "generic-plant", "name": "Generic plant equipment
         report(editor.querySelector(".form-error"), "");
         results.innerHTML = table(["Created (UTC)", "Subject", "Target", "State", "Reason", "Attempts", "Suppressed", ""],
           data.items.map(row => [
-            ...[new Date(row.created_at * 1000).toISOString(), row.subject, row.target || (row.user_id && choices.users.find(user => user.id === row.user_id)?.name) || "—", row.state, row.error,
+            ...[new Date(row.created_at * 1000).toISOString(), row.subject, (row.channel_name && [row.channel_name, row.describe].filter(Boolean).join(" · ")) || row.target || (row.user_id && choices.users.find(user => user.id === row.user_id)?.name) || "—", row.state, row.error,
               row.attempts, row.suppressed_count].map(esc),
             row.can_replay ? button("replay-notice", row.id, "Replay") : "",
           ]), "No notification deliveries.") + `<div class="pager">${pager("notice-history-page", data)}</div>`;

@@ -1,30 +1,34 @@
 """HTTP configuration, history and own preferences."""
 
 import time
+from dataclasses import replace
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from logentra_server import authz, service
 from logentra_server.auth import Principal
 from logentra_server.models import Role, User
+from logentra_server.outbound_http import notification_policy
 from logentra_server.pagination import clamp_page, count_rows, page_result
 from logentra_server.schemas import ReplayIn
 from logentra_server.utils import dumps, loads, uid
 
 from . import configuration_secret, registry, render
+from .chat import CHAT_CHANNELS
 from .email import plausible_email
 from .inbox import CHANNEL_ID, INBOX, InboxItem
 from .models import Channel, Delivery, Preference, Rule
-from .outbox import replay, transport_error
+from .outbox import replay, send_notification, transport_error
 from .types import Draft
 
 PREFIX = "/api/notifications"
 TEST_INTERVAL = 15
+BUILT_IN_CHANNEL_IDS = frozenset({CHANNEL_ID})
 
 
 class ChannelChange(BaseModel):
@@ -40,7 +44,7 @@ class RuleChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type_key: str | None = None
     channel_id: str | None = None
-    audience: Literal["role", "user", "dynamic"] | None = None
+    audience: Literal["role", "user", "dynamic", "room"] | None = None
     target: str | None = None
     site_id: str | None = None
     area_id: str | None = None
@@ -92,11 +96,34 @@ def _audit(db, principal, action, kind, identifier, fields=()):
                   entity_type=f"notification_{kind}", entity_id=identifier, detail={"fields": list(fields)})
 
 
+def _scope(row):
+    transport = registry().channels.get(row.kind)
+    return transport.scope if transport else "user"
+
+
+def _describe(row):
+    transport = registry().channels.get(row.kind)
+    if not transport or not transport.describe:
+        return ""
+    config = loads(row.config, {})
+    return transport.describe(config, configuration_secret(transport, config) or row.secret)
+
+
 def _channel_view(row):
     transport = registry().channels.get(row.kind)
-    managed = bool(transport and configuration_secret(transport))
+    config = loads(row.config, {})
+    managed = bool(transport and configuration_secret(transport, config))
+    hidden = {field["key"] for field in transport.fields if field.get("write_only")} if transport else set()
     return {"id": row.id, "name": row.name, "kind": row.kind, "enabled": bool(row.enabled),
-            "config": loads(row.config, {}), "secret_managed": managed, "has_secret": bool(row.secret) or managed}
+            "config": {key: value for key, value in config.items() if key not in hidden},
+            "secret_managed": managed, "has_secret": bool(row.secret) or managed,
+            "scope": _scope(row), "built_in": row.id in BUILT_IN_CHANNEL_IDS, "describe": _describe(row)}
+
+
+def _catalogue_item(item):
+    return {"key": item.key, "title": item.title, "fields": item.fields, "scope": item.scope,
+            "secret_label": item.secret_label, "creatable": item.key != INBOX.key,
+            "description": item.description}
 
 
 def _type_view(item):
@@ -104,25 +131,39 @@ def _type_view(item):
             "mandatory": item.mandatory, "throttle_seconds": item.throttle_seconds}
 
 
-def _update_channel(row, body):
+def _update_channel(row, body, settings):
     if body.kind and body.kind != row.kind:
         raise HTTPException(422, "Create a separate channel to change its kind")
     values = body.model_dump(exclude_none=True, exclude={"kind"})
     if not values.get("secret"):
         values.pop("secret", None)
-    if "config" in values:
-        transport = registry().channels.get(row.kind)
-        try:
+    transport = registry().channels.get(row.kind)
+    config = loads(row.config, {})
+    try:
+        if "config" in values:
             if transport is None:
                 raise ValueError
-            # Only declared configuration fields may be kept in the readable config.
             keys = {field["key"] for field in transport.fields}
             if set(values["config"]) - keys:
                 raise ValueError
-            validated = transport.validate({**loads(row.config, {}), **values["config"]})
-            values["config"] = dumps({key: value for key, value in validated.items() if key in keys})
-        except ValueError:
-            raise HTTPException(422, "Invalid notification channel settings") from None
+            validated = transport.validate({**config, **values["config"]})
+            config = {key: value for key, value in validated.items() if key in keys}
+            values["config"] = dumps(config)
+        if transport and transport.validate_secret:
+            managed = configuration_secret(transport, config)
+            if transport in CHAT_CHANNELS:
+                policy = notification_policy(settings)
+                secret = values.get("secret", row.secret)
+                if "secret" in values:
+                    transport.validate_secret(config, secret, policy=policy)
+                if managed or ("config" in values and any(field.get("write_only") for field in transport.fields)):
+                    transport.validate_secret(config, managed or secret, policy=policy)
+            else:
+                for secret in (values.get("secret"), managed):
+                    if secret:
+                        transport.validate_secret(config, secret)
+    except ValueError:
+        raise HTTPException(422, "Invalid notification channel settings") from None
     return _apply(row, values)
 
 
@@ -148,14 +189,19 @@ def _update_rule(db, row, body):
     current.update(values)
     if current["type_key"] not in ("*", *registry().types):
         raise HTTPException(422, "Unknown notification type")
-    if not current["channel_id"] or db.get(Channel, current["channel_id"]) is None:
+    channel = db.get(Channel, current["channel_id"]) if current["channel_id"] else None
+    if channel is None:
         raise HTTPException(422, "Choose a notification channel")
     audience, target = current["audience"], current["target"]
-    if not target or not (
-        audience == "role" and db.get(Role, target) is not None
-        or audience == "user" and db.get(User, target) is not None
-        or audience == "dynamic" and target in DYNAMIC_TARGETS
-    ):
+    if _scope(channel) == "room":
+        valid = audience == "room" and target == "-"
+    else:
+        valid = bool(target) and (
+            audience == "role" and db.get(Role, target) is not None
+            or audience == "user" and db.get(User, target) is not None
+            or audience == "dynamic" and target in DYNAMIC_TARGETS
+        )
+    if not valid:
         raise HTTPException(422, "Choose a valid audience")
     service.validate_location(db, current["site_id"], current["area_id"])
     return _apply(row, values)
@@ -184,17 +230,17 @@ def build_router(get_db, get_principal, settings):
     @router.get("/channels")
     def list_channels(db=Depends(get_db), _principal=Depends(channel_admin)):
         return {"items": [_channel_view(row) for row in db.query(Channel).order_by(Channel.name, Channel.id)],
-                "catalogue": [{"key": item.key, "title": item.title, "fields": item.fields}
-                              for item in registry().channels.values()]}
+                "catalogue": [_catalogue_item(item) for item in registry().channels.values()]}
 
     @router.post("/channels", status_code=201)
     def create_channel(body: ChannelChange, db=Depends(get_db), principal=Depends(channel_admin)):
-        if body.kind == INBOX.key:
+        transport = registry().channels.get(body.kind)
+        if transport and not _catalogue_item(transport)["creatable"]:
             raise HTTPException(409, "The built-in inbox channel already exists")
-        if body.kind not in registry().channels or body.name is None or body.config is None:
+        if transport is None or body.name is None or body.config is None:
             raise HTTPException(422, "Channel kind, name and configuration are required")
         row = Channel(id=uid("nch"), kind=body.kind, enabled=1, config="{}", secret="")
-        fields = _update_channel(row, body)
+        fields = _update_channel(row, body, settings)
         db.add(row)
         _audit(db, principal, "create", "channel", row.id, ["kind", *fields])
         db.commit()
@@ -207,9 +253,9 @@ def build_router(get_db, get_principal, settings):
     @router.patch("/channels/{cid}")
     def patch_channel(cid: str, body: ChannelChange, db=Depends(get_db), principal=Depends(channel_admin)):
         row = _get(db, Channel, cid, "Channel")
-        if cid == CHANNEL_ID and (body.enabled is False or body.kind not in (None, INBOX.key)):
+        if cid in BUILT_IN_CHANNEL_IDS and (body.enabled is False or body.kind not in (None, INBOX.key)):
             raise HTTPException(409, "The built-in inbox channel cannot be disabled or changed to another kind")
-        fields = _update_channel(row, body)
+        fields = _update_channel(row, body, settings)
         if fields:
             _audit(db, principal, "update", "channel", cid, fields)
         db.commit()
@@ -218,7 +264,7 @@ def build_router(get_db, get_principal, settings):
     @router.delete("/channels/{cid}")
     def delete_channel(cid: str, db=Depends(get_db), principal=Depends(channel_admin)):
         row = _get(db, Channel, cid, "Channel")
-        if cid == CHANNEL_ID:
+        if cid in BUILT_IN_CHANNEL_IDS:
             raise HTTPException(409, "The built-in inbox channel cannot be deleted")
         if db.query(Rule.id).filter_by(channel_id=cid).first():
             raise HTTPException(409, "Remove rules using this channel first")
@@ -237,10 +283,15 @@ def build_router(get_db, get_principal, settings):
             raise HTTPException(409, "Enable a configured channel before testing")
         if transport.inline is not None:
             raise HTTPException(409, "Test sends require an external notification channel")
-        user = db.get(User, principal.user_id) if principal.user_id else None
-        target = plausible_email(body.address) if body.address is not None else transport.destination(user) if user else None
-        if not target:
-            raise HTTPException(422, "Enter a valid test email or add one to your user account")
+        if transport.scope == "room":
+            if "address" in body.model_fields_set:
+                raise HTTPException(422, "Test sends to a room do not take an address")
+            target = f"room:{cid}"
+        else:
+            user = db.get(User, principal.user_id) if principal.user_id else None
+            target = plausible_email(body.address) if body.address is not None else transport.destination(user) if user else None
+            if not target:
+                raise HTTPException(422, "Enter a valid test email or add one to your user account")
         now = time.time()
         claimed = db.query(Channel).filter(Channel.id == cid, Channel.enabled == 1,
                                            or_(Channel.last_test_at.is_(None), Channel.last_test_at <= now - TEST_INTERVAL)
@@ -248,14 +299,17 @@ def build_router(get_db, get_principal, settings):
         if not claimed:
             raise HTTPException(429, "Wait before sending another test through this channel",
                                 headers={"Retry-After": str(TEST_INTERVAL)})
-        config, secret = loads(row.config, {}), configuration_secret(transport) or row.secret
+        config = loads(row.config, {})
+        secret = configuration_secret(transport, config) or row.secret
         message = render(db, Draft("Logentra OS notification test", ("Your notification channel is configured.",), ""))
+        if transport.scope == "room":
+            message = replace(message, delivery_id=uid("ntest"), type_key="notification.test", created_at=now)
         _audit(db, principal, "test", "channel", cid)
         db.commit()
         try:
-            transport.send(config, secret, target, message)
+            send_notification(transport, config, secret, target, message, settings)
         except Exception as exc:
-            raise HTTPException(502, transport_error(exc)[1]) from None
+            raise HTTPException(502, (transport.classify or transport_error)(exc)[1]) from None
         return {"ok": True}
 
     @router.get("/rules")
@@ -266,7 +320,7 @@ def build_router(get_db, get_principal, settings):
         return {
             **page_result([{"id": row.id, **{field: getattr(row, field) for field in RULE_FIELDS}} for row in rows],
                           count_rows(query, Rule.id), page, page_size),
-            "channels": [{"id": row.id, "name": row.name} for row in db.query(Channel).order_by(Channel.name)],
+            "channels": [{"id": row.id, "name": row.name, "scope": _scope(row)} for row in db.query(Channel).order_by(Channel.name)],
             "roles": [{"id": row.id, "name": row.name} for row in db.query(Role).order_by(Role.name)],
             "users": [{"id": row.id, "name": row.username} for row in db.query(User).order_by(User.username)],
         }
@@ -306,7 +360,7 @@ def build_router(get_db, get_principal, settings):
                         type_key: str | None = None, state: str | None = None,
                         channel_id: str | None = None, user_id: str | None = None):
         page, page_size = clamp_page(page, page_size)
-        query = db.query(Delivery, Channel.enabled).outerjoin(Channel, Delivery.channel_id == Channel.id)
+        query = db.query(Delivery, Channel).outerjoin(Channel, Delivery.channel_id == Channel.id)
         for field, value in ((Delivery.type_key, type_key), (Delivery.state, state),
                              (Delivery.channel_id, channel_id), (Delivery.user_id, user_id)):
             if value is not None:
@@ -315,8 +369,11 @@ def build_router(get_db, get_principal, settings):
         items = [{"id": row.id, "channel_id": row.channel_id, "user_id": row.user_id, "type_key": row.type_key,
                   **({"target": row.target} if principal.can("users.manage") else {}), "subject": row.subject, "state": row.state, "error": row.error,
                   "attempts": row.attempts, "suppressed_count": row.suppressed_count, "replays": row.replays,
-                  "created_at": row.created_at, "can_replay": bool(enabled and row.state == "dead" and row.replays < 3)}
-                 for row, enabled in rows]
+                  "created_at": row.created_at,
+                  **({"channel_name": channel.name, "describe": _describe(channel)}
+                     if row.meta is not None and channel is not None else {}),
+                  "can_replay": bool(channel and channel.enabled and row.state == "dead" and row.replays < 3)}
+                 for row, channel in rows]
         return page_result(items, count_rows(query, Delivery.id), page, page_size)
 
     @router.post("/deliveries/{did}/replay", status_code=202)
@@ -366,8 +423,6 @@ def build_router(get_db, get_principal, settings):
 
     @router.post("/inbox/{iid}/read")
     def read_inbox_item(iid: str, db=Depends(get_db), principal=Depends(own_user)):
-        from sqlalchemy import func
-
         return change_inbox_item(db, principal, iid, {InboxItem.read_at: func.coalesce(InboxItem.read_at, time.time())})
 
     @router.post("/inbox/{iid}/unread")

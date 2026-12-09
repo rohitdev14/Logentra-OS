@@ -1179,8 +1179,6 @@ body.login-open .app { display: none; }
 .inbox-body { white-space: pre-wrap; margin: .35rem 0; }
 #inbox-page { min-width: 0; max-width: 72rem; }
 #inbox-page form select { width: 100%; }
-[data-edit-channel="nch_inbox"], [data-test-channel="nch_inbox"], [data-remove-channel="nch_inbox"],
-dialog select[name="kind"] option[value="inbox"] { display: none; }
 @media (max-width: 720px) {
   .inbox-panel { position: fixed; right: .5rem; top: auto; margin-top: .4rem; }
   .topbar-right { flex-wrap: wrap; justify-content: flex-end; }

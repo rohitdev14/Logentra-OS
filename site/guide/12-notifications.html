@@ -21,9 +21,9 @@
 <main id="main" tabindex="-1" class="guide-content">
 <h1 id="notifications">Notifications</h1>
 <h2 id="who-this-is-for">Who this is for</h2>
-<p>Admins can set up email channels. Admins and supervisors can manage rules and review deliveries. Signed-in users can set their own preferences.</p>
+<p>Admins can set up email and chat channels. Admins and supervisors can manage rules and review deliveries. Signed-in users can set their own preferences.</p>
 <h2 id="before-you-start">Before you start</h2>
-<p>Have the SMTP settings for your relay and add recipient emails in <strong>Users &amp; roles</strong>. New installations start without notification rules.</p>
+<p>For email, have the SMTP settings for your relay and add recipient emails in <strong>Users &amp; roles</strong>. For chat, have an HTTPS webhook for the room. New installations start without notification rules.</p>
 <h2 id="steps">Steps</h2>
 <h3 id="set-up-an-email-channel">Set up an email channel</h3>
 <ol>
@@ -48,6 +48,18 @@
 <p>Choose the In-app inbox channel in a rule to deliver notifications inside the app. The inbox uses the same audience, permissions, location, throttle and preferences as email rules. A recipient can use the inbox without an email address.</p>
 <p>After signing in, open the notification bell for the latest items and their unread count. Choose <strong>Open inbox</strong> for the full list. Filter by Unread, All or notification type. You can <strong>Mark read</strong>, <strong>Mark unread</strong>, <strong>Mark all read</strong> or <strong>Archive</strong> items. Opening a linked item marks it read and takes you to the matching view if you still have access.</p>
 <p>Inbox cleanup removes archived items, read items older than 30 days, and any item older than 90 days. Each user keeps up to 500 recent items.</p>
+<h3 id="post-to-a-chat-room">Post to a chat room</h3>
+<p>In <strong>Notifications → Channels</strong>, choose <strong>Add channel</strong>, select a provider, and enter the address. <strong>Send test</strong> posts one sample to the room. The channel list and delivery log show the destination hostname.</p>
+<ul>
+<li><strong>Slack.</strong> Create an incoming webhook for the room and paste its address into <strong>Webhook URL</strong>. The address has the form <code>https://hooks.slack.com/services/&lt;your-webhook-path&gt;</code>.</li>
+<li><strong>Microsoft Teams.</strong> Create a workflow using <strong>When a Teams webhook request is received</strong>, then configure it to post an Adaptive Card to the room. Paste the workflow URL into <strong>Webhook URL</strong>. Office 365 connector webhooks are retired.</li>
+<li><strong>Google Chat.</strong> Add an incoming webhook to the space and paste its address, including the provider&#x27;s query parameters, into <strong>Webhook URL</strong>.</li>
+<li><strong>JSON webhook.</strong> Enter an HTTPS endpoint such as <code>https://relay.northbrook.example/&lt;your-webhook-path&gt;</code>. The request includes a delivery ID in the JSON and in <code>X-Logentra-Delivery-ID</code>. Receivers can use that ID to deduplicate retries. If you set a signing key, verify the HMAC-SHA256 in <code>X-Logentra-Signature</code> against the original request bytes.</li>
+</ul>
+<p>Create a rule for the channel and select <strong>Chat room</strong> as its audience. Each matching rule produces one delivery. Everyone in the room can read what the rule sends. The message includes the title, declared facts, severity and a link when a public app address is configured. The rule&#x27;s site and area are the only location checks. An unscoped rule receives matching events even if their site or area is missing. A site-scoped rule requires that exact site, and an area-scoped rule requires that exact area. Only users with installation-wide <code>webhooks.manage</code> can manage these rules.</p>
+<p>Chat delivery is at least once, so retries can produce duplicate posts. Temporary connection failures and provider statuses 408, 425, 429 and 5xx retry with backoff. The worker sends at most once per second to each room channel. After correcting a failed configuration, use <strong>Replay</strong> in the <strong>Delivery log</strong>.</p>
+<p>Webhook URLs and signing keys are write-only. Stored values are unencrypted in the database, like SMTP passwords. For production, supply the value in the server environment and set the channel’s <strong>Secret environment variable</strong> to a name such as <code>LOGENTRA_NOTIFY_NORTHBROOK_ROOM</code>. For the JSON webhook, that variable supplies the signing key and the endpoint stays in the channel configuration.</p>
+<p>Chat sends require HTTPS and verify the server certificate on every connection. The operator can set <code>LOGENTRA_NOTIFY_ALLOWED_HOSTS</code> to a comma-separated list of exact hostnames, for example <code>relay.northbrook.example</code>. Only a listed host may use a private address or a port other than 443. To trust a plant LAN CA, set <code>LOGENTRA_NOTIFY_CA_BUNDLE</code> to the CA’s PEM file. Certificate verification cannot be turned off.</p>
 <h3 id="set-your-preferences">Set your preferences</h3>
 <p>Open <strong>Profile</strong> and find <strong>My notifications</strong>. Select the notification types you want to opt out of and choose <strong>Save preferences</strong>. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.</p>
 <h3 id="check-delivery-history">Check delivery history</h3>
@@ -56,7 +68,7 @@
 <p>Logentra OS queues a message after a matching reading, work order, approval or handover event is saved. The worker removes delivered rows after 30 days and dead or skipped rows after 90 days.</p>
 <h2 id="common-mistakes">Common mistakes</h2>
 <ul>
-<li>Demo mode never queues or sends email, including test sends.</li>
+<li>Demo mode never queues or sends notifications, including test sends.</li>
 <li>If a user receives no email, check their account email, location, role and preference for that notification type.</li>
 </ul>
 <p>Next: <a href="glossary.html">Glossary</a> · <a href="index.html">Back to the guide</a></p>

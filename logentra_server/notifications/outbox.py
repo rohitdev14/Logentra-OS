@@ -1,5 +1,6 @@
 """Recipient resolution and durable delivery state transitions."""
 
+import json
 import logging
 import smtplib
 import threading
@@ -14,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from logentra_server import authz
 from logentra_server.auth import principal_from_user
 from logentra_server.models import Role, User
+from logentra_server.outbound_http import notification_policy
 from logentra_server.utils import loads, uid
 
 from . import configuration_secret, registry, render
@@ -23,6 +25,7 @@ from .types import Draft, Message, NotificationType
 
 log = logging.getLogger(__name__)
 DAY = 86400
+_room_last_send: dict[str, float] = {}
 
 
 def allowed(user, definition, site_id, area_id):
@@ -71,13 +74,18 @@ def enqueue(db, definition: NotificationType, draft: Draft) -> int:
         if transport is None:
             continue
         throttle = definition.throttle_seconds if rule.throttle_seconds is None else rule.throttle_seconds
-        for user in _recipients(db, rule, draft):
-            if not allowed(user, definition, draft.site_id, draft.area_id) or opted_out(db, user.id, definition):
+        room = transport.scope == "room"
+        for user in (None,) if room else _recipients(db, rule, draft):
+            user_id = None if room else user.id
+            if not room and (not allowed(user, definition, draft.site_id, draft.area_id)
+                             or opted_out(db, user_id, definition)):
                 continue
             delivery_draft, delivery_message = draft, message
             if (throttle or definition.key == "out_of_range") and draft.dedupe_key:
-                history = db.query(Delivery).filter_by(rule_id=rule.id, user_id=user.id, type_key=definition.key,
+                history = db.query(Delivery).filter_by(rule_id=rule.id, user_id=user_id, type_key=definition.key,
                                                        dedupe_key=draft.dedupe_key)
+                if room:
+                    history = history.filter(Delivery.meta.is_not(None))
                 if definition.key != "out_of_range":
                     history = history.filter(Delivery.created_at >= now - throttle)
                 prior = history.order_by(Delivery.created_at.desc(), Delivery.id.desc()).first()
@@ -90,16 +98,19 @@ def enqueue(db, definition: NotificationType, draft: Draft) -> int:
                         summary = f"{prior.suppressed_count} similar since {since} UTC"
                         delivery_draft = replace(draft, facts=(*draft.facts, summary))
                         delivery_message = render(db, delivery_draft)
-            target = transport.destination(user)
+            target = f"room:{channel.id}" if room else transport.destination(user)
             delivery = Delivery(
-                id=uid("ntf"), rule_id=rule.id, channel_id=channel.id, user_id=user.id,
+                id=uid("ntf"), rule_id=rule.id, channel_id=channel.id, user_id=user_id,
                 site_id=draft.site_id, area_id=draft.area_id, type_key=definition.key,
                 target=target or "", subject=delivery_message.subject, body=delivery_message.body, html=delivery_message.html,
                 dedupe_key=draft.dedupe_key, created_at=now,
                 available_at=now if target else None, finished_at=None if target else now,
                 state="pending" if target else "skipped", error=None if target else transport.missing_target,
             )
-            if transport.inline is not None:
+            if room:
+                delivery.meta = json.dumps({"facts": delivery_message.facts, "link": delivery_message.link,
+                                            "severity": delivery_message.severity}, separators=(",", ":"))
+            elif transport.inline is not None:
                 delivery.state, delivery.available_at, delivery.finished_at = "delivered", None, now
                 delivery.error = None
                 transport.inline(db, delivery, user, delivery_draft, delivery_message)
@@ -151,14 +162,28 @@ def transport_error(exc):
     return False, "Notification provider could not send the message"
 
 
+def send_notification(transport, config, secret, target, message, settings):
+    if transport.net:
+        transport.send(config, secret, target, message, notification_policy(settings))
+    else:
+        transport.send(config, secret, target, message)
+
+
 def dispatch_one(session_factory, settings) -> bool:
     if settings.demo_mode:
         return False
     now = time.time()
+    tick = time.monotonic()
+    for channel_id, last_send in tuple(_room_last_send.items()):
+        if tick - last_send >= 1:
+            _room_last_send.pop(channel_id, None)
     token = uid("nclaim")
     with session_factory.begin() as db:
         due = (Delivery.state.in_(("pending", "sending")), Delivery.available_at <= now)
-        row = db.query(Delivery).filter(*due).order_by(Delivery.available_at, Delivery.id).first()
+        query = db.query(Delivery).filter(*due)
+        if _room_last_send:
+            query = query.filter(or_(Delivery.channel_id.is_(None), Delivery.channel_id.not_in(tuple(_room_last_send))))
+        row = query.order_by(Delivery.available_at, Delivery.id).first()
         if row is None:
             return False
         claimed = db.query(Delivery).filter(Delivery.id == row.id, *due).update(
@@ -169,24 +194,30 @@ def dispatch_one(session_factory, settings) -> bool:
         identifier, attempt = row.id, row.attempts + 1
         channel = db.get(Channel, row.channel_id) if row.channel_id else None
         transport = registry().channels.get(channel.kind) if channel and channel.enabled else None
-        definition = registry().types.get(row.type_key)
-        user = db.get(User, row.user_id) if row.user_id else None
-        eligible = (definition and allowed(user, definition, row.site_id, row.area_id)
-                    and not opted_out(db, row.user_id, definition))
+        room = bool(transport and transport.scope == "room" and row.user_id is None and row.meta is not None)
         invalid_transport = False
-        try:
-            target = transport.destination(user) if transport and eligible else None
-        except Exception:
-            invalid_transport = True
-            target = None
-        if transport and target == row.target and target:
+        target = row.target if room else None
+        if transport and transport.scope == "user":
+            definition = registry().types.get(row.type_key)
+            user = db.get(User, row.user_id) if row.user_id else None
+            eligible = (definition and allowed(user, definition, row.site_id, row.area_id)
+                        and not opted_out(db, row.user_id, definition))
+            try:
+                target = transport.destination(user) if eligible else None
+            except Exception:
+                invalid_transport = True
+        if room or (transport and target and target == row.target):
             config = loads(channel.config, {})
-            secret = configuration_secret(transport) or channel.secret
-            message = Message(row.subject, row.body, row.html)
+            secret = configuration_secret(transport, config) or channel.secret
+            metadata = loads(row.meta, {}) if room else {}
+            message = Message(row.subject, row.body, row.html, tuple(metadata.get("facts", ())),
+                              metadata.get("link", ""), metadata.get("severity", "info"),
+                              row.id, row.type_key, row.created_at)
+            channel_id = channel.id
         else:
             transport = None
 
-    retry, error = False, None
+    retry, error, delay = False, None, 0
     state = "delivered"
     if invalid_transport:
         state, error = "dead", "Notification destination could not be resolved"
@@ -194,16 +225,19 @@ def dispatch_one(session_factory, settings) -> bool:
         state, error = "skipped", "Channel or recipient is no longer eligible"
     else:
         try:
-            transport.send(config, secret, target, message)
+            if room:
+                _room_last_send[channel_id] = time.monotonic()
+            send_notification(transport, config, secret, target, message, settings)
         except Exception as exc:
-            retryable, error = transport_error(exc)
+            retryable, error, *delays = (transport.classify or transport_error)(exc)
+            delay = (delays[0] or 0) if delays else 0
             retry = retryable and attempt < settings.webhook_attempts
             state = "pending" if retry else "dead"
     now = time.time()
     with session_factory.begin() as db:
         db.query(Delivery).filter_by(id=identifier, claim_token=token).update({
             "state": state, "attempts": attempt, "error": error, "claim_token": None,
-            "available_at": now + min(3600, settings.webhook_backoff_seconds * 2 ** (attempt - 1)) if retry else None,
+            "available_at": now + min(3600, max(delay, settings.webhook_backoff_seconds * 2 ** (attempt - 1))) if retry else None,
             "finished_at": None if retry else now,
         }, synchronize_session=False)
     return True

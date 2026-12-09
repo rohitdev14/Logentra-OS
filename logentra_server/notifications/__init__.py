@@ -13,9 +13,10 @@ from logentra_server import modules
 from logentra_server.domain_events import DomainEvent
 from logentra_server.models import Setting
 
+from .chat import CHAT_CHANNELS
 from .email import EMAIL
 from .inbox import INBOX
-from .types import CORE_TYPES, Draft, Message, NotificationChannel, NotificationType
+from .types import CORE_TYPES, SECRET_ENV, Draft, Message, NotificationChannel, NotificationType
 
 __all__ = ["Draft", "Message", "NotificationChannel", "NotificationType", "notify", "registry"]
 log = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ def registry() -> Registry:
     with _lock:
         if _registry is None or _manifest_snapshot is not enabled:
             types = (*CORE_TYPES, *(item for manifest in enabled for item in manifest.notification_types))
-            channels = (EMAIL, INBOX, *(item for manifest in enabled for item in manifest.notification_channels))
+            channels = (EMAIL, INBOX, *CHAT_CHANNELS, *(item for manifest in enabled for item in manifest.notification_channels))
             _registry = Registry(_index(types), _index(channels))
             _manifest_snapshot = enabled
         return _registry
@@ -70,10 +71,13 @@ def render(db, draft: Draft) -> Message:
     html = "".join(f"<p>{escape(line)}</p>" for line in draft.facts)
     if links:
         html += f'<p><a href="{escape(links[0], quote=True)}">Open Logentra OS</a></p>'
-    return Message(subject, "\n".join(lines), html)
+    return Message(subject, "\n".join(lines), html, draft.facts, links[0] if links else "", draft.severity)
 
 
-def configuration_secret(channel_type: NotificationChannel) -> str | None:
+def configuration_secret(channel_type: NotificationChannel, config=None) -> str | None:
+    name = (config or {}).get("secret_env")
+    if isinstance(name, str) and SECRET_ENV.fullmatch(name):
+        return os.environ.get(name) or None
     return next((value for name in channel_type.config_secret_env if (value := os.environ.get(name))), None)
 
 

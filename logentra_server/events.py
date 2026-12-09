@@ -1,20 +1,22 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import ipaddress
 import logging
-import socket
 import threading
 import time
-from urllib.parse import urlsplit
 from typing import Any
 
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from logentra_server.outbound_http import (
+    resolve_destination as resolve_destination,
+    send_webhook as send_webhook,
+    sign_payload as sign_payload,
+    socket as socket,
+    validate_destination as validate_destination,
+)
 from logentra_server.models import OutboundWebhook, WebhookDelivery
 from logentra_server import sitetime
 from logentra_server.utils import uid, utcnow_iso
@@ -31,58 +33,6 @@ def iter_webhooks(db: Session, event: str):
             events = ["out_of_range"]
         if event in events or "*" in events:
             yield wh
-
-
-def sign_payload(secret: str, body: bytes) -> str:
-    return hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-
-
-def validate_destination(url: str):
-    parts = urlsplit(url)
-    if (
-        parts.scheme not in {"http", "https"} or not parts.hostname
-        or parts.username is not None or parts.password is not None or parts.fragment
-        or any(ord(char) <= 32 or char == "\\" for char in url)
-    ):
-        raise ValueError("Invalid webhook destination")
-    _ = parts.port
-    return parts
-
-
-def resolve_destination(parts, allow_private: bool):
-    host = parts.hostname.encode("idna").decode("ascii")
-    port = parts.port or (443 if parts.scheme == "https" else 80)
-    addresses = [ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(
-        host, port, type=socket.SOCK_STREAM
-    )]
-    if not addresses or (not allow_private and any(
-        not address.is_global or address.is_multicast or address.is_reserved
-        or (getattr(address, "ipv4_mapped", None) and not address.ipv4_mapped.is_global)
-        for address in addresses
-    )):
-        raise ValueError("Webhook destination is outside the allowed address range")
-    return host, str(addresses[0])
-
-
-def send_webhook(url, event, event_id, body, secret, settings):
-    parts = validate_destination(url)
-    host, address = resolve_destination(parts, settings.webhook_private_destinations)
-    destination = httpx.URL(url).copy_with(host=address)
-    headers = {
-        "Content-Type": "application/json",
-        "X-Logentra-Event": event,
-        "X-Logbook-Event": event,
-        "X-Logentra-Event-ID": event_id,
-        "Host": parts.netloc.encode("idna").decode("ascii"),
-    }
-    if secret:
-        signature = "sha256=" + sign_payload(secret, body)
-        headers["X-Logentra-Signature"] = signature
-        headers["X-Logbook-Signature"] = signature
-    with httpx.Client(timeout=5, trust_env=False, follow_redirects=False) as client:
-        with client.stream("POST", destination, content=body, headers=headers,
-                           extensions={"sni_hostname": host}) as response:
-            return response.status_code
 
 
 def enqueue(db: Session, event: str, payload: dict[str, Any]) -> list[dict[str, Any]]:

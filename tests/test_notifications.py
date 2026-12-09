@@ -575,4 +575,4 @@ def test_inbox_migration_preserves_referencing_rules(database_url, settings):
                 with factory() as db:
                     assert db.get(Channel, CHANNEL_ID) is None
             finally:
-                command.upgrade(config, "0015_notification_inbox")
+                command.upgrade(config, "0016_notification_chat")

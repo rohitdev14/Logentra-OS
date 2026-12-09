@@ -59,6 +59,7 @@ class Delivery(Base):
     subject: Mapped[str] = mapped_column(Text)
     body: Mapped[str] = mapped_column(Text)
     html: Mapped[str] = mapped_column(Text)
+    meta: Mapped[str | None] = mapped_column(Text)
     dedupe_key: Mapped[str] = mapped_column(Text)
     state: Mapped[str] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)

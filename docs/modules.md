@@ -111,6 +111,12 @@ Use `notifications.notify(db, type_key, draft)` through the
 
 A channel’s `scope` defaults to `user` and identifies how its destination is resolved. Its optional `inline` hook writes the destination inside the fan-out transaction and marks delivery complete without queuing it for the worker.
 
+A channel with `scope="room"` queues one delivery per matching rule with no individual recipient.
+Set `net=True` to receive the outbound network policy as a fifth argument to `send`.
+The optional `classify` hook returns a retry decision, a safe error message and optionally a delay in seconds.
+The optional `describe` hook returns a display label such as a hostname.
+The optional `validate_secret` hook checks supplied secret values before saving a channel.
+
 A `NotificationChannel` declares the public configuration fields, validates
 configuration, resolves the destination from the user, and sends a rendered
 message. Keep credentials in the separate write-only secret argument. Avoid

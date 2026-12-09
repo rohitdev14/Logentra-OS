@@ -45,3 +45,31 @@ def test_default_worker_count(monkeypatch):
     monkeypatch.setattr(run.os, "sched_getaffinity", lambda _pid: {0}, raising=False)
     assert run.default_workers(Settings(profile="production", database_url=pg)) == 2
     assert run.default_workers(Settings(database_url="sqlite:///x.db")) == 1
+
+
+def test_notification_network_settings(monkeypatch, tmp_path):
+    import pytest
+    from pydantic import ValidationError
+    from logentra_server.config import Settings
+
+    ca = "/etc/ssl/certs/ca-certificates.crt"
+    monkeypatch.setenv("LOGENTRA_NOTIFY_ALLOWED_HOSTS", "Relay.Northbrook.Example,relay.northbrook.example")
+    monkeypatch.setenv("LOGENTRA_NOTIFY_CA_BUNDLE", ca)
+    settings = load_settings(tmp_path / "missing.yaml")
+    assert settings.notify_allowed_hosts == ["relay.northbrook.example"]
+    assert settings.notify_ca_bundle == ca
+
+    for host in ("https://relay.northbrook.example", "relay.northbrook.example:8443",
+                 "*.northbrook.example", "relay.northbrook.example/path", "relay.northbrook.example."):
+        with pytest.raises(ValidationError, match="Invalid notification allowed host"):
+            Settings(notify_allowed_hosts=[host])
+
+    missing = str(tmp_path / "private-file.pem")
+    with pytest.raises(ValidationError, match="Cannot load notification CA bundle") as error:
+        Settings(notify_ca_bundle=missing)
+    assert missing not in str(error.value)
+
+    production = {"profile": "production", "database_url": "postgresql+psycopg://u:p@db/x", "auth_mode": "users"}
+    assert Settings(**production, notify_allowed_hosts=settings.notify_allowed_hosts).notify_allowed_hosts
+    with pytest.raises(ValidationError):
+        Settings(**production, webhook_private_destinations=True)

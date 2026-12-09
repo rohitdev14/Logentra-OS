@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
+import ssl
 from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -67,6 +69,8 @@ class Settings(BaseModel):
     webhook_attempts: int = Field(5, ge=1, le=20)
     webhook_backoff_seconds: int = Field(5, ge=1, le=300)
     webhook_private_destinations: bool = False
+    notify_allowed_hosts: list[str] = Field(default_factory=list)
+    notify_ca_bundle: str = ""
     host: str = "127.0.0.1"
     port: int = 8787
     open_browser: bool = True
@@ -97,6 +101,33 @@ class Settings(BaseModel):
     db_pool_timeout: int = Field(30, ge=1, le=120)
     threadpool_size: int = Field(40, ge=4, le=200)
     workers: int = Field(0, ge=0, le=16)
+
+    @field_validator("notify_allowed_hosts")
+    @classmethod
+    def validate_notify_hosts(cls, entries):
+        hosts = {}
+        for entry in entries:
+            try:
+                host = entry.strip().encode("idna").decode("ascii").lower()
+            except UnicodeError:
+                raise ValueError("Invalid notification allowed host") from None
+            if len(host) > 253 or not all(
+                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in host.split(".")
+            ):
+                raise ValueError("Invalid notification allowed host")
+            hosts[host] = None
+        return list(hosts)
+
+    @field_validator("notify_ca_bundle")
+    @classmethod
+    def validate_notify_ca(cls, value):
+        if value:
+            try:
+                ssl.create_default_context(cafile=value)
+            except (OSError, ValueError):
+                raise ValueError("Cannot load notification CA bundle") from None
+        return value
 
     @field_validator("timezone")
     @classmethod
@@ -157,6 +188,8 @@ class Settings(BaseModel):
 
 # Preferred LOGENTRA_* names; deprecated LOGBOOK_* names are still read as a fallback.
 _ENV_FIELDS: list[tuple[str, tuple[str, ...], str]] = [
+    ("notify_allowed_hosts", ("LOGENTRA_NOTIFY_ALLOWED_HOSTS",), "list"),
+    ("notify_ca_bundle", ("LOGENTRA_NOTIFY_CA_BUNDLE",), "str"),
     ("profile", ("LOGENTRA_PROFILE",), "str"),
     ("cors_origins", ("LOGENTRA_CORS_ORIGINS",), "list"),
     ("trusted_proxies", ("LOGENTRA_TRUSTED_PROXIES",), "list"),
