@@ -43,18 +43,18 @@ Inbox cleanup removes archived items, read items older than 30 days, and any ite
 
 ### Post to a chat room
 
-In **Notifications → Channels**, choose **Add channel**, select a provider, and enter the address. **Send test** posts one sample to the room. The channel list and delivery log show the destination hostname.
+In **Notifications**, open **Channels**, choose **Add channel**, select a provider, and enter the address. **Send test** posts one sample to the room. The channel list and delivery log show the destination hostname.
 
-- **Slack.** Create an incoming webhook for the room and paste its address into **Webhook URL**. The address has the form `https://hooks.slack.com/services/<your-webhook-path>`.
-- **Microsoft Teams.** Create a workflow using **When a Teams webhook request is received**, then configure it to post an Adaptive Card to the room. Paste the workflow URL into **Webhook URL**. Office 365 connector webhooks are retired.
-- **Google Chat.** Add an incoming webhook to the space and paste its address, including the provider's query parameters, into **Webhook URL**.
-- **JSON webhook.** Enter an HTTPS endpoint such as `https://relay.northbrook.example/<your-webhook-path>`. The request includes a delivery ID in the JSON and in `X-Logentra-Delivery-ID`. Receivers can use that ID to deduplicate retries. If you set a signing key, verify the HMAC-SHA256 in `X-Logentra-Signature` against the original request bytes.
+- Slack. Create an incoming webhook for the room and paste its address into `Webhook URL`. The address has the form `https://hooks.slack.com/services/<your-webhook-path>`.
+- Microsoft Teams. Create a workflow using `When a Teams webhook request is received`, then configure it to post an Adaptive Card to the room. Paste the workflow URL into `Webhook URL`. Office 365 connector webhooks are retired.
+- Google Chat. Add an incoming webhook to the space and paste its address, including the provider's query parameters, into `Webhook URL`.
+- JSON webhook. Enter an HTTPS endpoint such as `https://relay.northbrook.example/<your-webhook-path>`. The request includes a delivery ID in the JSON and in `X-Logentra-Delivery-ID`. Receivers can use that ID to deduplicate retries. If you set a signing key, verify the HMAC-SHA256 in `X-Logentra-Signature` against the original request bytes.
 
 Create a rule for the channel and select **Chat room** as its audience. Each matching rule produces one delivery. Everyone in the room can read what the rule sends. The message includes the title, declared facts, severity and a link when a public app address is configured. The rule's site and area are the only location checks. An unscoped rule receives matching events even if their site or area is missing. A site-scoped rule requires that exact site, and an area-scoped rule requires that exact area. Only users with installation-wide `webhooks.manage` can manage these rules.
 
 Chat delivery is at least once, so retries can produce duplicate posts. Temporary connection failures and provider statuses 408, 425, 429 and 5xx retry with backoff. The worker sends at most once per second to each room channel. After correcting a failed configuration, use **Replay** in the **Delivery log**.
 
-Webhook URLs and signing keys are write-only. Stored values are unencrypted in the database, like SMTP passwords. For production, supply the value in the server environment and set the channel’s **Secret environment variable** to a name such as `LOGENTRA_NOTIFY_NORTHBROOK_ROOM`. For the JSON webhook, that variable supplies the signing key and the endpoint stays in the channel configuration.
+Webhook URLs and signing keys are write-only. Stored values are unencrypted in the database, like SMTP passwords. For production, supply the value in the server environment and set the channel’s `Secret environment variable` to a name such as `LOGENTRA_NOTIFY_NORTHBROOK_ROOM`. For the JSON webhook, that variable supplies the signing key and the endpoint stays in the channel configuration.
 
 Chat sends require HTTPS and verify the server certificate on every connection. The operator can set `LOGENTRA_NOTIFY_ALLOWED_HOSTS` to a comma-separated list of exact hostnames, for example `relay.northbrook.example`. Only a listed host may use a private address or a port other than 443. To trust a plant LAN CA, set `LOGENTRA_NOTIFY_CA_BUNDLE` to the CA’s PEM file. Certificate verification cannot be turned off.
 
