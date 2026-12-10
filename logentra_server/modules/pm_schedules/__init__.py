@@ -6,6 +6,7 @@ from logentra_server.domain_events import ReadingsRecorded, WorkOrderClosed
 from logentra_server.modules import ModuleManifest, NavSlot
 from logentra_server.route_policies import authenticated
 
+from .digest_sections import SECTIONS
 from .events import NOTIFICATION_TYPES
 from .job import PMWorker
 from .models import PMBase
@@ -39,6 +40,7 @@ MANIFEST = ModuleManifest(
     },
     register_subscribers=subscribe,
     notification_types=NOTIFICATION_TYPES,
+    digest_sections=SECTIONS,
     jobs={"generate": PMWorker},
     metadata=PMBase.metadata,
     versions_path=ROOT / "versions",

@@ -251,7 +251,7 @@ def test_notifications_migration(database_url):
         engine.dispose()
 
 
-def test_notification_rule_prevents_location_deletion_and_digest(notices):
+def test_notification_rule_prevents_location_deletion_and_validates_digest(notices):
     cid = channel(notices)["id"]
     operator = user(notices, "operator")
     site = notices.post("/api/sites", json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]}).json()
@@ -259,20 +259,20 @@ def test_notification_rule_prevents_location_deletion_and_digest(notices):
     site_path = f"/api/sites/{site['id']}"
     area_path = f"{site_path}/areas/{area['id']}"
     assert notices.post(BASE + "/rules", json={
-        "channel_id": cid, "type_key": "*", "audience": "user", "target": operator["id"], "mode": "digest",
+        "channel_id": cid, "type_key": "digest.daily", "audience": "user", "target": operator["id"], "mode": "digest",
     }).status_code == 422
     location_rule = rule(notices, cid, "*", "user", operator["id"], site_id=site["id"], area_id=area["id"])
     for path in (area_path, site_path):
         conflict = notices.delete(path)
         assert conflict.status_code == 409 and "notification rules" in conflict.json()["detail"]
+    rule_path = BASE + "/rules/" + location_rule["id"]
+    assert notices.patch(rule_path, json={"mode": "digest"}).status_code == 200
     # An area reference blocks its site even if an old rule has no site_id.
     from logentra_server.notifications.models import Rule
     with notices.app.state.SessionLocal.begin() as db:
         db.get(Rule, location_rule["id"]).site_id = None
     conflict = notices.delete(site_path)
     assert conflict.status_code == 409 and "notification rules" in conflict.json()["detail"]
-    rule_path = BASE + "/rules/" + location_rule["id"]
-    assert notices.patch(rule_path, json={"mode": "digest"}).status_code == 422
     assert notices.delete(rule_path).status_code == 200
     assert notices.delete(area_path).status_code == 200
     site_rule = rule(notices, cid, "*", "user", operator["id"], site_id=site["id"])
@@ -575,4 +575,4 @@ def test_inbox_migration_preserves_referencing_rules(database_url, settings):
                 with factory() as db:
                     assert db.get(Channel, CHANNEL_ID) is None
             finally:
-                command.upgrade(config, "0016_notification_chat")
+                command.upgrade(config, "0017_notification_digest")

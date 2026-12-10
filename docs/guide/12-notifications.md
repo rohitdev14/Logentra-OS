@@ -58,6 +58,18 @@ Webhook URLs and signing keys are write-only. Stored values are unencrypted in t
 
 Chat sends require HTTPS and verify the server certificate on every connection. The operator can set `LOGENTRA_NOTIFY_ALLOWED_HOSTS` to a comma-separated list of exact hostnames, for example `relay.northbrook.example`. Only a listed host may use a private address or a port other than 443. To trust a plant LAN CA, set `LOGENTRA_NOTIFY_CA_BUNDLE` to the CA’s PEM file. Certificate verification cannot be turned off.
 
+### Daily digest
+
+To group updates into one daily delivery, set a rule's **Mode** to **In the daily digest**. It can deliver by email, inbox or chat. Required notifications still go immediately. Open **Profile** and select **Include in my daily digest** to group optional types for your own email and inbox channels. Opting out takes precedence.
+
+Admins set **Digest time** on the **Channels** tab. The default is 07:00 in the recipient's site time zone, or the rule's site time zone for a chat room. Recipients without a site use the installation time zone. Time changes apply to newly held updates. A scheduled update keeps its slot. If a digest already went out that day, the worker includes later updates in the next day’s digest.
+
+The worker sends digests only while the server runs. If it was off at digest time, it groups missed updates into one catch-up digest when it starts. Digests use at-least-once delivery, so retries can produce duplicates. The **Delivery log** shows held updates as `held` and compiled updates as `digested`.
+
+A digest can include your assigned open work orders and the calendar PM plans due this week or overdue. Sections use the user's permissions and location, or the room rule's location. Choose the Daily summary notification type (`digest.daily`) to receive snapshots on days without updates. A digest with no updates or snapshot lines is skipped.
+
+A site- or area-scoped user can see an inbox item only when its location matches their scope. This also applies when a location-bound update, such as a work order with no assigned site, has a missing location.
+
 ### Set your preferences
 
 Open **Profile** and find **My notifications**. Select the notification types you want to opt out of and choose **Save preferences**. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.

@@ -34,6 +34,7 @@ from logentra_server.database import make_engine, make_session_factory, prepare_
 from logentra_server.domain_events import WEBHOOK_EVENT_NAMES
 from logentra_server.jobs import JobRegistry
 from logentra_server.notifications import router as notification_routes
+from logentra_server.notifications.digest import last_run as notification_digest_last_run
 from logentra_server.notifications.models import Delivery as NotificationDelivery
 from logentra_server.notifications.outbox import NotificationWorker
 from logentra_server.pagination import clamp_page, count_rows, page_result
@@ -770,7 +771,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         worker = getattr(app.state, "delivery_worker", None)
         notice_counts = dict(db.query(NotificationDelivery.state, func.count()).group_by(NotificationDelivery.state).all())
         notice_worker = getattr(app.state, "notification_worker", None)
-        return {"notifications": {"deliveries": notice_counts, "worker_alive": bool(notice_worker and notice_worker.thread.is_alive())},
+        return {"notifications": {"deliveries": notice_counts, "worker_alive": bool(notice_worker and notice_worker.thread.is_alive()),
+                                   "held": notice_counts.get("held", 0), "digest_last_run": notification_digest_last_run(db)},
                 "mqtt_enabled": settings.mqtt.enabled, "mqtt_connected": bool(mqtt_connected and mqtt_connected.is_set()),
                 "delivery_worker": bool(worker and worker.thread.is_alive()), "deliveries": counts}
 

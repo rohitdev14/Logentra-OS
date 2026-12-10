@@ -16,9 +16,12 @@ from logentra_server.models import Setting
 from .chat import CHAT_CHANNELS
 from .email import EMAIL
 from .inbox import INBOX
-from .types import CORE_TYPES, SECRET_ENV, Draft, Message, NotificationChannel, NotificationType
+from .types import (
+    CORE_SECTIONS, CORE_TYPES, DAILY_DIGEST, SECRET_ENV, DigestSection, Draft, Message,
+    NotificationChannel, NotificationType,
+)
 
-__all__ = ["Draft", "Message", "NotificationChannel", "NotificationType", "notify", "registry"]
+__all__ = ["DigestSection", "Draft", "Message", "NotificationChannel", "NotificationType", "notify", "registry"]
 log = logging.getLogger(__name__)
 
 
@@ -26,6 +29,7 @@ log = logging.getLogger(__name__)
 class Registry:
     types: MappingProxyType
     channels: MappingProxyType
+    sections: MappingProxyType
 
 
 def _index(entries):
@@ -49,7 +53,8 @@ def registry() -> Registry:
         if _registry is None or _manifest_snapshot is not enabled:
             types = (*CORE_TYPES, *(item for manifest in enabled for item in manifest.notification_types))
             channels = (EMAIL, INBOX, *CHAT_CHANNELS, *(item for manifest in enabled for item in manifest.notification_channels))
-            _registry = Registry(_index(types), _index(channels))
+            sections = (*CORE_SECTIONS, *(item for manifest in enabled for item in manifest.digest_sections))
+            _registry = Registry(_index(types), _index(channels), _index(sections))
             _manifest_snapshot = enabled
         return _registry
 
@@ -95,7 +100,7 @@ def _savepoint(db):
 def notify(db, type_key: str, draft: Draft) -> int:
     """Stage a non-event notification within the caller's transaction."""
     from .outbox import enqueue
-    if getattr(settings_for(db), "demo_mode", False):
+    if type_key == DAILY_DIGEST.key or getattr(settings_for(db), "demo_mode", False):
         return 0
     try:
         with _savepoint(db):

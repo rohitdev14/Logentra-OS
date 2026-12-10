@@ -39,11 +39,13 @@ class Preference(Base):
     user_id: Mapped[str] = mapped_column(Text, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     type_key: Mapped[str] = mapped_column(Text, primary_key=True)
     disabled: Mapped[int] = mapped_column(Integer)
+    mode: Mapped[str | None] = mapped_column(Text)
 
 
 class Delivery(Base):
     __tablename__ = "notification_deliveries"
     __table_args__ = (
+        Index("ix_notification_deliveries_digest", "state", "digest_slot"),
         Index("ix_notification_deliveries_queue", "state", "available_at"),
         Index("ix_notification_deliveries_dedupe", "dedupe_key", "created_at"),
     )
@@ -69,4 +71,5 @@ class Delivery(Base):
     suppressed_count: Mapped[int] = mapped_column(Integer, default=0)
     available_at: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[float] = mapped_column(Float)
+    digest_slot: Mapped[float | None] = mapped_column(Float)
     finished_at: Mapped[float | None] = mapped_column(Float)

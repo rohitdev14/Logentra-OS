@@ -629,14 +629,19 @@
   async function bindNotificationPrefs(host) {
     try {
       const types = await api.notifications("GET", "prefs");
-      const fields = types.map(item => label(item.title, `<input type="checkbox" name="disabled"
-        value="${esc(item.key)}" ${item.disabled ? "checked" : ""} ${item.mandatory ? "disabled" : ""}>
-        ${item.mandatory ? "Required when a rule applies" : "Opt out"}`)).join("");
+      const choice = (item, key, title) => label(title, `<input type="checkbox" name="${key}"
+        value="${esc(item.key)}" ${item[key] ? "checked" : ""}>`);
+      const fields = types.map(item => `<fieldset><legend>${esc(item.title)}</legend>${
+        item.mandatory ? "<p>Always immediate</p>" :
+          choice(item, "disabled", "Opt out") + (item.key !== "digest.daily"
+            ? choice(item, "digest", "Include in my daily digest") : "")
+      }</fieldset>`).join("");
       host.innerHTML = types.length ? form(fields, "Save preferences") : "<p>No notification preferences available.</p>";
       if (!types.length) return;
       const editor = host.querySelector("form");
       bindForm(editor, async () => {
-        await api.notifications("PUT", "prefs", {disabled: new FormData(editor).getAll("disabled")});
+        const choices = new FormData(editor);
+        await api.notifications("PUT", "prefs", {disabled: choices.getAll("disabled"), digest: choices.getAll("digest")});
         global.Logbook._toast("Notification preferences saved.");
       });
     } catch (error) {
@@ -702,8 +707,15 @@
   }
 
   async function loadNotificationChannels(host) {
-    const {items, catalogue} = await api.notifications("GET", "channels");
-    host.innerHTML = '<button type="button" class="btn" data-add-channel>Add channel</button>' +
+    const [{items, catalogue}, digest] = await Promise.all([
+      api.notifications("GET", "channels"), api.notifications("GET", "digest"),
+    ]);
+    host.innerHTML = `<section data-digest-settings>
+      <h3>Daily digest</h3>
+      <p>Digests are sent only while the server is running. If it was off at the digest time, one catch-up digest is sent when it starts.</p>
+      <p>Last run: <span data-digest-last-run>${digest.last_run == null ? "Never" : esc(new Date(digest.last_run * 1000).toISOString())}</span></p>
+      ${form(input("time", "Digest time", "time", digest.time, "required"), "Save digest time")}
+    </section>` + '<button type="button" class="btn" data-add-channel>Add channel</button>' +
       table(["Name", "Kind", "Status", "Secret", "Destination", "Actions"], items.map(channel => [
         esc(channel.name), esc(catalogue.find(type => type.key === channel.kind)?.title || channel.kind),
         channel.enabled ? "Enabled" : "Disabled",
@@ -714,6 +726,11 @@
         button("remove-channel", channel.id, "Delete channel"),
       ]), "No notification channels.");
     const refresh = () => loadNotificationChannels(host);
+    bindForm(host.querySelector("[data-digest-settings] form"), async ({time}) => {
+      await api.notifications("PUT", "digest", {time});
+      global.Logbook._toast("Digest time saved.");
+      await refresh();
+    });
     host.querySelector("[data-add-channel]").onclick = () => editNotificationChannel(null, catalogue, refresh);
     bindNotificationActions(host, items, {
       editChannel: row => editNotificationChannel(row, catalogue, refresh),
@@ -745,6 +762,8 @@
     {id: "escalation_role", name: "Escalation role"}];
   const ruleAudiences = [{id: "role", name: "Role"}, {id: "user", name: "User"}, {id: "dynamic", name: "Dynamic target"}];
 
+  const digestModes = [{id: "immediate", name: "Immediately"}, {id: "digest", name: "In the daily digest"}];
+
   function editNotificationRule(rule, choices, types, sites, refresh) {
     const panel = dialog(rule ? "Edit notification rule" : "Add notification rule", form(
       select("type_key", "Notification type", [{id: "*", name: "All types"}, ...types], rule?.type_key, "Choose a type") +
@@ -752,6 +771,7 @@
       select("audience", "Audience", ruleAudiences, rule?.audience) +
       `<div data-rule-target>${select("target", "Target", [], "", "Choose a target")}</div>` +
       locationFields(sites, rule || {}) +
+      '<div data-rule-mode></div>' +
       input("throttle_seconds", "Throttle (seconds, blank uses type default)", "number", rule?.throttle_seconds, 'min="0" max="2592000"') +
       label("Enabled", `<input type="checkbox" name="enabled" ${!rule || rule.enabled ? "checked" : ""}>`),
       rule ? "Save rule" : "Create rule"));
@@ -763,13 +783,28 @@
     const targetHost = editor.querySelector("[data-rule-target]");
     const populate = (value, selected) => {
       const room = choices.channels.find(channel => channel.id === editor.elements.channel_id.value)?.scope === "room";
-      audience.innerHTML = options(room ? roomAudience : ruleAudiences, room ? "room" : selected);
+      const userAudiences = editor.elements.type_key.value === "digest.daily"
+        ? ruleAudiences.filter(item => item.id !== "dynamic") : ruleAudiences;
+      audience.innerHTML = options(room ? roomAudience : userAudiences, room ? "room" : selected);
       targetHost.innerHTML = room
         ? '<input type="hidden" name="target" value="-"><p>Everyone in the room can read what this rule sends.</p>'
         : select("target", "Target", targets[audience.value], value, "Choose a target");
     };
     audience.onchange = () => populate("", audience.value);
     editor.elements.channel_id.onchange = () => populate("", audience.value);
+    const modeHost = editor.querySelector("[data-rule-mode]");
+    function showMode(mode) {
+      modeHost.innerHTML = editor.elements.type_key.value === "digest.daily"
+        ? '<input type="hidden" name="mode" value="immediate">'
+        : select("mode", "Mode", digestModes, mode);
+    }
+    editor.elements.type_key.onchange = () => {
+      const target = editor.elements.target.value;
+      const selected = audience.value;
+      showMode(editor.elements.mode.value);
+      populate(target, selected);
+    };
+    showMode(rule?.mode);
     populate(rule?.target, rule?.audience);
     bindForm(editor, async data => {
       data.site_id ||= null;
@@ -792,13 +827,13 @@
     const targets = {role: choices.roles, user: choices.users, dynamic: dynamicTargets};
     const refresh = (next = page) => loadNotificationRules(host, next).catch(error => global.Logbook._toast(error.message));
     host.innerHTML = '<button type="button" class="btn" data-add-rule>Add rule</button>' +
-      table(["Notification type", "Channel", "Audience", "Site", "Area", "Status", "Actions"], choices.items.map(rule => {
+      table(["Notification type", "Channel", "Audience", "Site", "Area", "Mode", "Status", "Actions"], choices.items.map(rule => {
         const site = sites.find(item => item.id === rule.site_id);
         return [
           esc(name(typeChoices, rule.type_key, rule.type_key === "*" ? "All types" : rule.type_key)),
           esc(name(choices.channels, rule.channel_id, rule.channel_id)),
           esc(rule.audience === "room" ? "Chat room" : name(targets[rule.audience], rule.target, rule.target)), esc(site?.name || "All sites"),
-          esc(name(site?.areas || [], rule.area_id, "All areas")), rule.enabled ? "Enabled" : "Disabled",
+          esc(name(site?.areas || [], rule.area_id, "All areas")), esc(name(digestModes, rule.mode, "Immediately")), rule.enabled ? "Enabled" : "Disabled",
           button("edit-rule", rule.id, "Edit rule") + " " + button("remove-rule", rule.id, "Delete rule"),
         ];
       }), "No notification rules.") + `<div class="pager">${pager("notice-rules-page", choices)}</div>`;
@@ -814,7 +849,7 @@
     const choices = await api.notifications("GET", "rules", undefined, {page_size: 1});
     const types = await api.notifications("GET", "types");
     host.innerHTML = filters(select("type_key", "Notification type", types.map(type => ({id: type.key, name: type.title})), "", "Any type") +
-      select("state", "Delivery state", ["pending", "sending", "delivered", "dead", "skipped"].map(state => ({id: state, name: state})), "", "Any state") +
+      select("state", "Delivery state", ["pending", "sending", "delivered", "dead", "skipped", "held", "digested"].map(state => ({id: state, name: state})), "", "Any state") +
       select("channel_id", "Channel", choices.channels, "", "Any channel") +
       select("user_id", "User", choices.users, "", "Any user")) + '<div data-notice-history></div>';
     const editor = host.querySelector("form");

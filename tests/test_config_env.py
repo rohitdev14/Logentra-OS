@@ -47,12 +47,12 @@ def test_default_worker_count(monkeypatch):
     assert run.default_workers(Settings(database_url="sqlite:///x.db")) == 1
 
 
-def test_notification_network_settings(monkeypatch, tmp_path):
+def test_notification_network_settings(monkeypatch, tmp_path, portable_ca_bundle):
     import pytest
     from pydantic import ValidationError
     from logentra_server.config import Settings
 
-    ca = "/etc/ssl/certs/ca-certificates.crt"
+    ca = portable_ca_bundle
     monkeypatch.setenv("LOGENTRA_NOTIFY_ALLOWED_HOSTS", "Relay.Northbrook.Example,relay.northbrook.example")
     monkeypatch.setenv("LOGENTRA_NOTIFY_CA_BUNDLE", ca)
     settings = load_settings(tmp_path / "missing.yaml")

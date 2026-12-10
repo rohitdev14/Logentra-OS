@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Callable
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from logentra_server import domain_events as event
@@ -40,6 +41,41 @@ class NotificationType:
 
     def sample(self) -> Draft:
         return Draft(self.title, ("Equipment: P-101", "Area: Pump House"), self.key, "/?view=equipment")
+
+
+@dataclass(frozen=True, slots=True)
+class DigestSection:
+    key: str
+    title: str
+    permission: str
+    build: Callable[[Session, object, float], list[str]]
+
+
+DAILY_DIGEST = NotificationType("digest.daily", "Daily summary", "core", (), "equipment.read",
+                                lambda _db, _event: None)
+
+
+def _open_work_orders(db, recipient, _now):
+    if recipient.user is None:
+        return []
+    from logentra_server.workorders import OPENISH
+
+    orders = recipient.scope(db.query(WorkOrder).filter(
+        WorkOrder.assignee_id == recipient.user.id, WorkOrder.status.in_(OPENISH),
+    ), WorkOrder)
+    counts = orders.with_entities(WorkOrder.priority, func.count(), func.min(WorkOrder.due_at)).group_by(
+        WorkOrder.priority
+    ).all()
+    if not counts:
+        return []
+    ranks = {"low": 0, "medium": 1, "high": 2, "urgent": 3}
+    priority = max((priority for priority, _, _ in counts), key=lambda value: ranks.get(value, -1))
+    due = min((due for _, _, due in counts if due), default=None)
+    return [f"Open: {sum(count for _, count, _ in counts)}", f"Highest priority: {priority}",
+            *([f"Oldest due date: {due[:10]}"] if due else [])]
+
+
+CORE_SECTIONS = (DigestSection("workorders.open", "My open work orders", "workorders.read", _open_work_orders),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +201,7 @@ def _type(event_class, title, permission, builder, **options):
 
 
 CORE_TYPES = (
+    DAILY_DIGEST,
     _type(event.ReadingOutOfRange, "Reading out of range", "readings.read", _reading, throttle_seconds=3600),
     _type(event.WorkOrderCreated, "Work order created", "workorders.read", _order),
     _type(event.WorkOrderClosed, "Work order closed", "workorders.read", _order),

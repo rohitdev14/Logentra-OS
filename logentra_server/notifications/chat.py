@@ -70,7 +70,7 @@ def slack_payload(message, facts, link):
     lines = _lines(message.subject, facts, link, message.severity)
     return {
         "text": escape(_short("\n".join(lines), 700)),
-        "blocks": [{"type": "section", "text": {"type": "plain_text", "text": escape(line)}}
+        "blocks": [{"type": "section", "text": {"type": "plain_text", "text": line}}
                    for line in lines if line],
     }
 

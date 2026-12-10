@@ -20,11 +20,12 @@ from logentra_server.utils import dumps, loads, uid
 
 from . import configuration_secret, registry, render
 from .chat import CHAT_CHANNELS
+from .digest import TIME_KEY, TIME_PATTERN, digest_time, last_run
 from .email import plausible_email
 from .inbox import CHANNEL_ID, INBOX, InboxItem
 from .models import Channel, Delivery, Preference, Rule
 from .outbox import replay, send_notification, transport_error
-from .types import Draft
+from .types import DAILY_DIGEST, Draft
 
 PREFIX = "/api/notifications"
 TEST_INTERVAL = 15
@@ -50,7 +51,7 @@ class RuleChange(BaseModel):
     area_id: str | None = None
     enabled: bool | None = None
     throttle_seconds: int | None = Field(None, ge=0, le=86400 * 30)
-    mode: Literal["immediate"] | None = None
+    mode: Literal["immediate", "digest"] | None = None
 
 
 class TestSend(BaseModel):
@@ -59,6 +60,12 @@ class TestSend(BaseModel):
 
 class OwnPreferences(BaseModel):
     disabled: list[str] = Field(max_length=500)
+    digest: list[str] | None = Field(None, max_length=500)
+
+
+class DigestSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    time: str = Field(pattern=TIME_PATTERN)
 
 
 class ReadInbox(BaseModel):
@@ -154,6 +161,9 @@ def _update_channel(row, body, settings):
             if transport in CHAT_CHANNELS:
                 policy = notification_policy(settings)
                 secret = values.get("secret", row.secret)
+                webhook_url = transport.secret_label == "Webhook URL"
+                if webhook_url and not (secret or managed or config.get("secret_env")):
+                    raise HTTPException(422, "Enter the webhook URL or a secret environment variable")
                 if "secret" in values:
                     transport.validate_secret(config, secret, policy=policy)
                 if managed or ("config" in values and any(field.get("write_only") for field in transport.fields)):
@@ -189,6 +199,10 @@ def _update_rule(db, row, body):
     current.update(values)
     if current["type_key"] not in ("*", *registry().types):
         raise HTTPException(422, "Unknown notification type")
+    if current["type_key"] == DAILY_DIGEST.key and current["mode"] == "digest":
+        raise HTTPException(422, "A daily summary cannot be held for a digest")
+    if current["type_key"] == DAILY_DIGEST.key and current["audience"] == "dynamic":
+        raise HTTPException(422, "Choose a valid audience")
     channel = db.get(Channel, current["channel_id"]) if current["channel_id"] else None
     if channel is None:
         raise HTTPException(422, "Choose a notification channel")
@@ -433,9 +447,23 @@ def build_router(get_db, get_principal, settings):
     def archive_inbox_item(iid: str, db=Depends(get_db), principal=Depends(own_user)):
         return change_inbox_item(db, principal, iid, {InboxItem.archived_at: time.time()})
 
+    @router.get("/digest")
+    def get_digest_settings(db=Depends(get_db), _principal=Depends(channel_admin)):
+        return {"time": digest_time(db), "last_run": last_run(db)}
+
+    @router.put("/digest")
+    def put_digest_settings(body: DigestSettings, db=Depends(get_db), principal=Depends(channel_admin)):
+        if body.time != digest_time(db):
+            service.set_setting(db, TIME_KEY, body.time)
+            _audit(db, principal, "update", "digest", TIME_KEY, ("time",))
+            db.commit()
+        return {"time": digest_time(db), "last_run": last_run(db)}
+
     def prefs(db, principal):
-        disabled = {row.type_key for row in db.query(Preference).filter_by(user_id=principal.user_id, disabled=1)}
-        return [{**_type_view(item), "disabled": not item.mandatory and item.key in disabled}
+        choices = {row.type_key: (bool(row.disabled), row.mode == "digest")
+                   for row in db.query(Preference).filter_by(user_id=principal.user_id)}
+        return [{**_type_view(item), "disabled": not item.mandatory and choices.get(item.key, (False, False))[0],
+                 "digest": not item.mandatory and choices.get(item.key, (False, False))[1]}
                 for item in registry().types.values() if principal.can(item.permission)]
 
     @router.get("/prefs")
@@ -447,20 +475,30 @@ def build_router(get_db, get_principal, settings):
         available = {item["key"]: item for item in prefs(db, principal)}
         if set(body.disabled) - available.keys():
             raise HTTPException(422, "Unknown or unavailable notification type")
+        if body.digest is not None and set(body.digest) - {
+            key for key, item in available.items() if not item["mandatory"] and key != DAILY_DIGEST.key
+        }:
+            raise HTTPException(422, "Unknown or unavailable digest notification type")
         insert = postgres_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
         changed = False
         for key, item in sorted(available.items()):
             if item["mandatory"]:
                 continue
             disabled = int(key in body.disabled)
-            statement = insert(Preference).values(user_id=principal.user_id, type_key=key, disabled=disabled)
+            values = {"disabled": disabled}
+            different = Preference.disabled != disabled
+            if body.digest is not None:
+                mode = "digest" if key in body.digest else None
+                values["mode"] = mode
+                different = or_(different, Preference.mode.is_distinct_from(mode))
+            statement = insert(Preference).values(user_id=principal.user_id, type_key=key, **values)
             result = db.execute(statement.on_conflict_do_update(
                 index_elements=[Preference.user_id, Preference.type_key],
-                set_={"disabled": disabled}, where=Preference.disabled != disabled,
+                set_=values, where=different,
             ))
             changed |= bool(result.rowcount)
         if changed:
-            _audit(db, principal, "update", "preferences", principal.user_id, ("disabled",))
+            _audit(db, principal, "update", "preferences", principal.user_id, ("disabled",) if body.digest is None else ("disabled", "digest"))
         db.commit()
         return prefs(db, principal)
 

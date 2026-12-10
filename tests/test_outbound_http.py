@@ -22,8 +22,9 @@ def dns_answer(address, port):
 
 @pytest.mark.parametrize("private", ["10.0.0.1", "127.0.0.1", "169.254.0.1", "224.0.0.1",
                                       "240.0.0.1", "::ffff:127.0.0.1"])
-@pytest.mark.parametrize("ca_bundle", ["", "/etc/ssl/certs/ca-certificates.crt"])
-def test_pinned_post_rechecks_dns_and_verifies_tls(monkeypatch, private, ca_bundle, caplog):
+@pytest.mark.parametrize("use_bundle", [False, True])
+def test_pinned_post_rechecks_dns_and_verifies_tls(monkeypatch, private, use_bundle, caplog, request):
+    ca_bundle = request.getfixturevalue("portable_ca_bundle") if use_bundle else ""
     answers = iter(("1.1.1.1", private))
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **_: dns_answer(next(answers), port))
 

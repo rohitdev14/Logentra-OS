@@ -1,6 +1,5 @@
 """Recipient resolution and durable delivery state transitions."""
 
-import json
 import logging
 import smtplib
 import threading
@@ -19,6 +18,7 @@ from logentra_server.outbound_http import notification_policy
 from logentra_server.utils import loads, uid
 
 from . import configuration_secret, registry, render
+from .digest import metadata, slot_for, tick
 from .inbox import InboxItem
 from .models import Channel, Delivery, Preference, Rule
 from .types import Draft, Message, NotificationType
@@ -107,10 +107,15 @@ def enqueue(db, definition: NotificationType, draft: Draft) -> int:
                 available_at=now if target else None, finished_at=None if target else now,
                 state="pending" if target else "skipped", error=None if target else transport.missing_target,
             )
-            if room:
-                delivery.meta = json.dumps({"facts": delivery_message.facts, "link": delivery_message.link,
-                                            "severity": delivery_message.severity}, separators=(",", ":"))
-            elif transport.inline is not None:
+            pref = db.get(Preference, (user_id, definition.key)) if not room and not definition.mandatory else None
+            hold = not definition.mandatory and (rule.mode == "digest" or (pref and pref.mode == "digest"))
+            if room or hold:
+                delivery.meta = metadata(delivery_message)
+            if hold:
+                delivery.state, delivery.available_at, delivery.finished_at = "held", None, None
+                delivery.error = None
+                delivery.digest_slot = slot_for(db, rule.site_id if room else user.site_id, now)
+            elif not room and transport.inline is not None:
                 delivery.state, delivery.available_at, delivery.finished_at = "delivered", None, now
                 delivery.error = None
                 transport.inline(db, delivery, user, delivery_draft, delivery_message)
@@ -132,7 +137,7 @@ def replay(db, delivery_id: str) -> bool:
 
 def purge(db, now: float) -> None:
     db.query(Delivery).filter(or_(
-        and_(Delivery.state == "delivered", Delivery.finished_at < now - 30 * DAY),
+        and_(Delivery.state.in_(("delivered", "digested")), Delivery.finished_at < now - 30 * DAY),
         and_(Delivery.state.in_(("dead", "skipped")), Delivery.finished_at < now - 90 * DAY),
     )).delete(synchronize_session=False)
 
@@ -259,7 +264,7 @@ class NotificationWorker:
     def run(self, session_factory, settings):
         if settings.demo_mode:
             return
-        next_purge = 0.0
+        next_purge = next_digest = 0.0
         while not self.stop_event.is_set():
             try:
                 now = time.time()
@@ -267,6 +272,9 @@ class NotificationWorker:
                     with session_factory.begin() as db:
                         purge(db, now)
                     next_purge = now + 3600
+                if now >= next_digest:
+                    next_digest = now + 60
+                    tick(session_factory, now)
                 if dispatch_one(session_factory, settings):
                     continue
             except SQLAlchemyError:

@@ -276,6 +276,8 @@ def request_input(method, template, schema, ids, password):
         value = {"username": "matrix-admin", "password": password}
     elif template == "/api/auth/change-password":
         value = {"current_password": password, "new_password": token_urlsafe(16)}
+    elif template == "/api/notifications/digest":
+        value = {"time": "08:30"}
     elif template == "/api/equipment/qr-codes":
         value = {"ids": [ids["eid"]]}
     elif template == "/api/qr/{code}/work-order":

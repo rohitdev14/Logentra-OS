@@ -294,7 +294,7 @@ def test_chat_migration_keeps_existing_deliveries(database_url, settings):
         with engine.connect() as conn:
             assert conn.execute(text("SELECT subject FROM notification_deliveries")).scalar_one() == "P-101"
     finally:
-        command.upgrade(config, "0016_notification_chat")
+        command.upgrade(config, "0017_notification_digest")
     with app.state.SessionLocal() as db:
         assert db.get(Delivery, "ntf_northbrook").meta is None
 
@@ -379,3 +379,27 @@ def test_room_quiet_and_demo(notices):
     assert not rows(notices)
     assert not outbox.dispatch_one(factory, settings)
     assert notices.post(f"{BASE}/channels/{cid}/test", json={}).status_code == 409
+
+
+
+@pytest.mark.parametrize("kind", ("slack", "teams", "google_chat"))
+def test_chat_requires_address_or_environment_name(notices, kind):
+    path = BASE + "/channels"
+    payload = {"name": "Northbrook room", "kind": kind, "config": {}}
+    response = notices.post(path, json=payload)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Enter the webhook URL or a secret environment variable"
+    payload["config"]["secret_env"] = "LOGENTRA_NOTIFY_NORTHBROOK_ROOM"
+    response = notices.post(path, json=payload)
+    assert response.status_code == 201
+    response = notices.patch(path + "/" + response.json()["id"], json={"config": {"secret_env": ""}})
+    assert response.status_code == 422
+
+
+def test_slack_plain_text_facts_are_literal_and_fallback_escapes_mentions():
+    fact = "P-101: A & B < C > D <!channel> <!here> <@northbrook>"
+    message = Message("Northbrook", "", "", (fact,))
+    payload = json.loads(_body(slack_payload, message))
+    assert payload["blocks"][-1]["text"] == {"type": "plain_text", "text": fact}
+    assert "A &amp; B &lt; C &gt; D" in payload["text"]
+    assert "&lt;!channel&gt; &lt;!here&gt; &lt;@northbrook&gt;" in payload["text"]

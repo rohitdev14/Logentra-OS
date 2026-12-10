@@ -37,3 +37,17 @@ def auth_client(db_url, tmp_path) -> TestClient:
     app = create_app(settings)
     with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as c:
         yield c
+
+
+
+@pytest.fixture
+def portable_ca_bundle():
+    import ssl
+    from pathlib import Path
+
+    import certifi
+
+    for candidate in (ssl.get_default_verify_paths().cafile, certifi.where()):
+        if candidate and Path(candidate).is_file():
+            return candidate
+    pytest.skip("No usable certificate authority bundle available")

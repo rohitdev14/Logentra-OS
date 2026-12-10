@@ -117,6 +117,8 @@ The optional `classify` hook returns a retry decision, a safe error message and 
 The optional `describe` hook returns a display label such as a hostname.
 The optional `validate_secret` hook checks supplied secret values before saving a channel.
 
+Register a `DigestSection(key, title, permission, build)` in the manifest's `digest_sections` tuple to add a daily summary section. The builder receives the database, a recipient with a location-scoping helper, and the current UTC epoch, and returns plain fact lines without contact information.
+
 A `NotificationChannel` declares the public configuration fields, validates
 configuration, resolves the destination from the user, and sends a rendered
 message. Keep credentials in the separate write-only secret argument. Avoid
