@@ -294,7 +294,7 @@ def test_chat_migration_keeps_existing_deliveries(database_url, settings):
         with engine.connect() as conn:
             assert conn.execute(text("SELECT subject FROM notification_deliveries")).scalar_one() == "P-101"
     finally:
-        command.upgrade(config, "0017_notification_digest")
+        command.upgrade(config, "0018_notification_presets")
     with app.state.SessionLocal() as db:
         assert db.get(Delivery, "ntf_northbrook").meta is None
 

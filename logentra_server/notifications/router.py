@@ -1,7 +1,7 @@
 """HTTP configuration, history and own preferences."""
 
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -52,6 +52,14 @@ class RuleChange(BaseModel):
     enabled: bool | None = None
     throttle_seconds: int | None = Field(None, ge=0, le=86400 * 30)
     mode: Literal["immediate", "digest"] | None = None
+
+
+class PresetApply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channels: dict[str, str] = Field(default_factory=dict, max_length=50)
+    site_id: str | None = Field(None, min_length=1)
+    area_id: str | None = Field(None, min_length=1)
+    dry_run: bool = False
 
 
 class TestSend(BaseModel):
@@ -221,6 +229,89 @@ def _update_rule(db, row, body):
     return _apply(row, values)
 
 
+PRESET_IDENTITY = ("type_key", "channel_id", "audience", "target", "site_id", "area_id")
+
+
+def _rule_fields(row):
+    return {**{field: getattr(row, field) for field in RULE_FIELDS}, "preset_key": row.preset_key}
+
+
+def _rule_view(row):
+    return {"id": row.id, **_rule_fields(row)}
+
+
+def _preset(key):
+    preset = registry().presets.get(key)
+    if preset is None:
+        raise HTTPException(404, "Notification preset not found")
+    return preset
+
+
+def _preset_channels(db, preset, body):
+    if set(body.channels) != {slot.key for slot in preset.slots}:
+        raise HTTPException(422, "Choose an eligible channel for every preset slot")
+    needs_inbox = any(spec.slot == "inbox" for spec in preset.rules)
+    ids = set(body.channels.values())
+    if needs_inbox:
+        ids.add(CHANNEL_ID)
+    query = db.query(Channel).filter(Channel.id.in_(ids))
+    if not body.dry_run:
+        if db.get_bind().dialect.name == "sqlite":
+            # Reserve SQLite's write lock before reading rules or location.
+            query.update({Channel.enabled: Channel.enabled}, synchronize_session=False)
+        else:
+            # All apply requests lock the same channels in the same order.
+            query = query.order_by(Channel.id).with_for_update()
+    choices = {item.id: item for item in query if item.enabled}
+    for slot in preset.slots:
+        channel = choices.get(body.channels[slot.key])
+        if channel is None or channel.kind not in slot.kinds or channel.kind not in registry().channels:
+            raise HTTPException(422, "Choose an eligible channel for every preset slot")
+    if needs_inbox and (CHANNEL_ID not in choices or choices[CHANNEL_ID].kind != INBOX.key):
+        raise HTTPException(422, "The built-in inbox channel is unavailable")
+    return {**body.channels, "inbox": CHANNEL_ID}
+
+
+def _expand_preset(db, preset, body):
+    channels = _preset_channels(db, preset, body)
+    service.validate_location(db, body.site_id, body.area_id)
+    role_names = {spec.target for spec in preset.rules if spec.audience == "role"}
+    roles = dict(db.query(Role.name, Role.id).filter(Role.name.in_(role_names)).all())
+    created, skipped = [], []
+    planned = set()
+    for spec in preset.rules:
+        channel_id = channels[spec.slot]
+        target = roles.get(spec.target) if spec.audience == "role" else spec.target
+        details = {**asdict(spec), "channel_id": channel_id, "site_id": body.site_id, "area_id": body.area_id}
+        if spec.type_key not in registry().types:
+            skipped.append({**details, "reason": "Notification type unavailable"})
+            continue
+        if target is None:
+            skipped.append({**details, "reason": "Role unavailable"})
+            continue
+        payload = RuleChange(type_key=spec.type_key, channel_id=channel_id, audience=spec.audience, target=target,
+                             site_id=body.site_id, area_id=body.area_id, mode=spec.mode,
+                             throttle_seconds=spec.throttle_seconds)
+        row = Rule(enabled=1, mode="immediate", preset_key=preset.key)
+        _update_rule(db, row, payload)
+        identity = {field: getattr(row, field) for field in PRESET_IDENTITY}
+        signature = tuple(identity.values())
+        if signature in planned or db.query(Rule.id).filter_by(**identity).first():
+            skipped.append({**details, "reason": "Already exists"})
+            continue
+        planned.add(signature)
+        created.append(_rule_fields(row))
+        if not body.dry_run:
+            row.id = uid("nrule")
+            db.add(row)
+    return {"created": created, "skipped": skipped}
+
+
+def _audit_preset(db, principal, action, key, **counts):
+    service.audit(db, action, actor=principal.actor, user_id=principal.user_id,
+                  entity_type="notification_preset", entity_id=key, detail=counts)
+
+
 def build_router(get_db, get_principal, settings):
     router = APIRouter(prefix=PREFIX, tags=["notifications"])
 
@@ -326,13 +417,46 @@ def build_router(get_db, get_principal, settings):
             raise HTTPException(502, (transport.classify or transport_error)(exc)[1]) from None
         return {"ok": True}
 
+    @router.get("/presets")
+    def list_presets(db=Depends(get_db), _principal=Depends(rule_admin)):
+        counts = dict(db.query(Rule.preset_key, func.count()).filter(Rule.preset_key.is_not(None))
+                      .group_by(Rule.preset_key))
+        channels = db.query(Channel).filter_by(enabled=1).order_by(Channel.name, Channel.id).all()
+        return [
+            {"key": preset.key, "title": preset.title, "description": preset.description, "module": preset.module,
+             "rule_count": counts.get(preset.key, 0),
+             "slots": [
+                 {**asdict(slot), "channels": [{"id": item.id, "name": item.name, "kind": item.kind}
+                                               for item in channels if item.kind in slot.kinds
+                                               and item.kind in registry().channels]}
+                 for slot in preset.slots
+             ]}
+            for preset in registry().presets.values()
+        ]
+
+    @router.post("/presets/{key}/apply")
+    def apply_preset(key: str, body: PresetApply, db=Depends(get_db), principal=Depends(rule_admin)):
+        result = _expand_preset(db, _preset(key), body)
+        if not body.dry_run:
+            _audit_preset(db, principal, "apply", key, created=len(result["created"]), skipped=len(result["skipped"]))
+            db.commit()
+        return result
+
+    @router.delete("/presets/{key}/rules")
+    def remove_preset(key: str, db=Depends(get_db), principal=Depends(rule_admin)):
+        _preset(key)
+        removed = db.query(Rule).filter_by(preset_key=key).delete(synchronize_session=False)
+        _audit_preset(db, principal, "remove", key, removed=removed)
+        db.commit()
+        return {"removed": removed}
+
     @router.get("/rules")
     def list_rules(page: int = 1, page_size: int = 20, db=Depends(get_db), _principal=Depends(rule_admin)):
         page, page_size = clamp_page(page, page_size)
         query = db.query(Rule).order_by(Rule.id)
         rows = query.offset((page - 1) * page_size).limit(page_size)
         return {
-            **page_result([{"id": row.id, **{field: getattr(row, field) for field in RULE_FIELDS}} for row in rows],
+            **page_result([_rule_view(row) for row in rows],
                           count_rows(query, Rule.id), page, page_size),
             "channels": [{"id": row.id, "name": row.name, "scope": _scope(row)} for row in db.query(Channel).order_by(Channel.name)],
             "roles": [{"id": row.id, "name": row.name} for row in db.query(Role).order_by(Role.name)],
@@ -346,12 +470,12 @@ def build_router(get_db, get_principal, settings):
         db.add(row)
         _audit(db, principal, "create", "rule", row.id, fields)
         db.commit()
-        return {"id": row.id, **{field: getattr(row, field) for field in RULE_FIELDS}}
+        return _rule_view(row)
 
     @router.get("/rules/{rid}")
     def get_rule(rid: str, db=Depends(get_db), _principal=Depends(rule_admin)):
         row = _get(db, Rule, rid, "Rule")
-        return {"id": row.id, **{field: getattr(row, field) for field in RULE_FIELDS}}
+        return _rule_view(row)
 
     @router.patch("/rules/{rid}")
     def patch_rule(rid: str, body: RuleChange, db=Depends(get_db), principal=Depends(rule_admin)):
@@ -360,7 +484,7 @@ def build_router(get_db, get_principal, settings):
         if fields:
             _audit(db, principal, "update", "rule", rid, fields)
         db.commit()
-        return {"id": row.id, **{field: getattr(row, field) for field in RULE_FIELDS}}
+        return _rule_view(row)
 
     @router.delete("/rules/{rid}")
     def delete_rule(rid: str, db=Depends(get_db), principal=Depends(rule_admin)):

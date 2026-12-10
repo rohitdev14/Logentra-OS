@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from logentra_server.bus import EventBus
     from logentra_server.config import Settings
     from logentra_server.jobs import JobFactory
-    from logentra_server.notifications import DigestSection, NotificationChannel, NotificationType
+    from logentra_server.notifications import DigestSection, NotificationChannel, NotificationPreset, NotificationType
     from logentra_server.route_policies import RoutePolicy
     from logentra_server.storage import Storage
 
@@ -64,6 +64,7 @@ class ModuleManifest:
     notification_types: tuple[NotificationType, ...] = ()
     notification_channels: tuple[NotificationChannel, ...] = ()
     digest_sections: tuple[DigestSection, ...] = ()
+    notification_presets: tuple[NotificationPreset, ...] = ()
 
     @property
     def api_prefix(self) -> str:
@@ -76,7 +77,7 @@ class ModuleManifest:
     def __post_init__(self) -> None:
         if not fullmatch(r"[a-z][a-z0-9_]*", self.name):
             raise ValueError(f"Invalid module name: {self.name!r}")
-        for field_name in ("permissions", "guide_pages", "nav", "digest_sections"):
+        for field_name in ("permissions", "guide_pages", "nav", "digest_sections", "notification_presets"):
             object.__setattr__(self, field_name, tuple(getattr(self, field_name)))
         grants = {role: tuple(permissions) for role, permissions in self.role_grants.items()}
         object.__setattr__(self, "role_grants", MappingProxyType(grants))

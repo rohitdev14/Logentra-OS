@@ -48,7 +48,7 @@ def test_alembic_upgrade_from_empty(tmp_path):
     assert "ix_readings_eq_ts" in reading_indexes
     with engine.begin() as conn:
         versions = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
-        assert versions == {"0017_notification_digest", "pm_0003_overdue_notice"}
+        assert versions == {"0018_notification_presets", "pm_0003_overdue_notice"}
 
 
 def test_alembic_upgrade_from_v03(tmp_path):
@@ -90,7 +90,7 @@ def test_alembic_stamp_legacy_v03_file(tmp_path):
         tag = conn.execute(text("SELECT tag FROM equipment WHERE id='eq_1'")).scalar()
         assert tag == "LEG-1"
         versions = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
-        assert versions == {"0017_notification_digest", "pm_0003_overdue_notice"}
+        assert versions == {"0018_notification_presets", "pm_0003_overdue_notice"}
 
 
 def test_qr_migration_round_trip(tmp_path):

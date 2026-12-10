@@ -20,6 +20,7 @@ class Channel(Base):
 
 class Rule(Base):
     __tablename__ = "notification_rules"
+    __table_args__ = (Index("ix_notification_rules_preset", "preset_key"),)
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     type_key: Mapped[str] = mapped_column(Text)
@@ -31,6 +32,7 @@ class Rule(Base):
     enabled: Mapped[int] = mapped_column(Integer, default=1)
     throttle_seconds: Mapped[int | None] = mapped_column(Integer)
     mode: Mapped[str] = mapped_column(Text, server_default="immediate")
+    preset_key: Mapped[str | None] = mapped_column(Text)
 
 
 class Preference(Base):

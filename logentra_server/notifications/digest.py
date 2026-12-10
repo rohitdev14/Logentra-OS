@@ -124,6 +124,9 @@ def _compile(db, group, subscription_ids, now):
         query = query.filter(Delivery.rule_id == room_rule_id, Delivery.target.like("room:%"))
     else:
         query = query.filter(Delivery.target.not_like("room:%"))
+    if user and not allowed(user, DAILY_DIGEST, user.site_id, user.area_id):
+        return False
+
     claim = uid("digest")
     claimed = query.update({"state": "digesting", "claim_token": claim}, synchronize_session=False)
     claimed_rows = db.query(Delivery).filter_by(state="digesting", claim_token=claim)
@@ -137,8 +140,6 @@ def _compile(db, group, subscription_ids, now):
     if room:
         if not rule.enabled or rule.channel_id != channel_id or rule.audience != "room":
             return bool(claimed)
-    elif not allowed(user, DAILY_DIGEST, recipient.site_id, recipient.area_id):
-        return bool(claimed)
 
     def visible(row):
         definition = registry().types.get(row.type_key)
@@ -200,7 +201,11 @@ def _compile(db, group, subscription_ids, now):
 
     site = db.get(Site, recipient.site_id) if recipient.site_id else None
     name = _label(site.name) if site else "Logentra OS"
-    draft = Draft(f"{name} daily summary: {len(visible_items)} updates", tuple(facts), key,
+    count = len(visible_items)
+    subject = f"{name} daily summary"
+    if count:
+        subject += f": {count} " + ("update" if count == 1 else "updates")
+    draft = Draft(subject, tuple(facts), key,
                   severity=severity, site_id=recipient.site_id, area_id=recipient.area_id)
     message = render(db, draft)
     target = f"room:{channel_id}" if room else transport.destination(user)

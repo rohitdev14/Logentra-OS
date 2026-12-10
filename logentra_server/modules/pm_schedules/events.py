@@ -6,7 +6,7 @@ from logentra_server import sitetime
 from logentra_server.domain_events import DomainEvent
 from logentra_server.models import Equipment, WorkOrder
 from logentra_server.notifications import Draft, NotificationType
-from logentra_server.notifications.types import _label
+from logentra_server.notifications.types import label
 
 from .models import Plan
 
@@ -39,7 +39,7 @@ def _draft(db, event, title, key, *, escalation_role=None):
     due_date, _ = sitetime.utc_text_to_local(event.due_at, sitetime.zone_for_equipment(db, equipment))
     return Draft(
         title,
-        (f"Equipment: {_label(equipment.tag)}", f"Plan: {_label(plan.title)}",
+        (f"Equipment: {label(equipment.tag)}", f"Plan: {label(plan.title)}",
          f"Due date: {due_date}", f"Work order status: {order.status}"),
         f"{key}:{event.occurrence_id}", "/?view=workorders",
         site_id=equipment.site_id, area_id=equipment.area_id, assignee=order.assignee_id,

@@ -6,7 +6,6 @@ from threading import Event, Thread
 from .service import generate, notify_overdue
 
 
-
 class PMWorker:
     def __init__(self, session_factory, settings, interval=60):
         self.session_factory = session_factory
@@ -27,7 +26,10 @@ class PMWorker:
         while not self.stop_event.wait(self.interval):
             try:
                 generate(self.session_factory)
-                if not self.demo_mode:
-                    notify_overdue(self.session_factory)
             except Exception:
-                logging.getLogger(__name__).exception("PM schedule tick failed")
+                logging.getLogger(__name__).exception("PM schedule generation failed")
+            if not self.demo_mode:
+                try:
+                    notify_overdue(self.session_factory)
+                except Exception:
+                    logging.getLogger(__name__).exception("PM overdue notification check failed")

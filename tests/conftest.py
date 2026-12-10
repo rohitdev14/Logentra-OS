@@ -39,15 +39,19 @@ def auth_client(db_url, tmp_path) -> TestClient:
         yield c
 
 
-
 @pytest.fixture
 def portable_ca_bundle():
     import ssl
     from pathlib import Path
 
-    import certifi
+    try:
+        import certifi
+    except ImportError:
+        fallback = None
+    else:
+        fallback = certifi.where()
 
-    for candidate in (ssl.get_default_verify_paths().cafile, certifi.where()):
+    for candidate in (ssl.get_default_verify_paths().cafile, fallback):
         if candidate and Path(candidate).is_file():
             return candidate
     pytest.skip("No usable certificate authority bundle available")

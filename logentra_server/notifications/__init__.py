@@ -16,12 +16,13 @@ from logentra_server.models import Setting
 from .chat import CHAT_CHANNELS
 from .email import EMAIL
 from .inbox import INBOX
+from .presets import CORE_PRESETS, NotificationPreset, PresetRule, PresetSlot
 from .types import (
     CORE_SECTIONS, CORE_TYPES, DAILY_DIGEST, SECRET_ENV, DigestSection, Draft, Message,
     NotificationChannel, NotificationType,
 )
 
-__all__ = ["DigestSection", "Draft", "Message", "NotificationChannel", "NotificationType", "notify", "registry"]
+__all__ = ["NotificationPreset", "PresetRule", "PresetSlot", "DigestSection", "Draft", "Message", "NotificationChannel", "NotificationType", "notify", "registry"]
 log = logging.getLogger(__name__)
 
 
@@ -30,6 +31,7 @@ class Registry:
     types: MappingProxyType
     channels: MappingProxyType
     sections: MappingProxyType
+    presets: MappingProxyType
 
 
 def _index(entries):
@@ -54,7 +56,8 @@ def registry() -> Registry:
             types = (*CORE_TYPES, *(item for manifest in enabled for item in manifest.notification_types))
             channels = (EMAIL, INBOX, *CHAT_CHANNELS, *(item for manifest in enabled for item in manifest.notification_channels))
             sections = (*CORE_SECTIONS, *(item for manifest in enabled for item in manifest.digest_sections))
-            _registry = Registry(_index(types), _index(channels), _index(sections))
+            presets = (*CORE_PRESETS, *(item for manifest in enabled for item in manifest.notification_presets))
+            _registry = Registry(_index(types), _index(channels), _index(sections), _index(presets))
             _manifest_snapshot = enabled
         return _registry
 

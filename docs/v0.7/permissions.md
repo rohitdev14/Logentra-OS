@@ -101,6 +101,9 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | POST | `/api/notifications/inbox/{iid}/unread` | authenticated | scoped, browser user session required |
 | GET | `/api/notifications/prefs` | authenticated | scoped, browser user session required |
 | PUT | `/api/notifications/prefs` | authenticated | scoped, browser user session required |
+| GET | `/api/notifications/presets` | authenticated | `webhooks.manage`, unscoped |
+| POST | `/api/notifications/presets/{key}/apply` | authenticated | `webhooks.manage`, unscoped |
+| DELETE | `/api/notifications/presets/{key}/rules` | authenticated | `webhooks.manage`, unscoped |
 | GET | `/api/notifications/rules` | authenticated | `webhooks.manage`, unscoped |
 | POST | `/api/notifications/rules` | authenticated | `webhooks.manage`, unscoped |
 | DELETE | `/api/notifications/rules/{rid}` | authenticated | `webhooks.manage`, unscoped |

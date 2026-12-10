@@ -75,7 +75,7 @@ def test_hold_compile_inbox_precedence_and_audit(notices, clock):
     assert digest.tick(factory, due) == 0
     with factory() as db:
         summary = db.query(InboxItem).filter_by(type_key="digest.daily").one()
-        assert "Logentra OS daily summary: 1 updates" == summary.title
+        assert "Logentra OS daily summary: 1 update" == summary.title
         assert "Reading out of range (1)" in summary.body
         assert db.query(Delivery).filter_by(state="digested").count() == 2
         assert db.query(Delivery).filter_by(type_key="digest.daily", state="skipped").one().user_id == no_email["id"]
@@ -170,6 +170,7 @@ def test_snapshot_without_hold_requires_subscription_and_scope(notices, clock):
     assert digest.tick(factory, now) == 0
     with factory() as db:
         summary = db.query(InboxItem).one()
+        assert summary.title == "Northbrook Works daily summary"
         assert summary.user_id == operator["id"] and summary.site_id == site["id"]
         assert "My open work orders\nOpen: 1\nHighest priority: high" in summary.body
         assert "urgent" not in summary.body
@@ -283,7 +284,7 @@ def test_digest_migration_roundtrip(database_url, settings):
             assert conn.execute(text("SELECT subject FROM notification_deliveries")).scalar_one() == "P-101"
             assert conn.execute(text("SELECT disabled FROM notification_prefs")).scalar_one() == 1
     finally:
-        command.upgrade(config, "0017_notification_digest")
+        command.upgrade(config, "0018_notification_presets")
     with app.state.SessionLocal() as db:
         assert db.get(Preference, ("northbrook", "out_of_range")).mode is None
         assert db.get(Delivery, "ntf_northbrook").digest_slot is None
@@ -338,3 +339,27 @@ def test_digest_samples_only_show_declared_facts(notices):
             for body in bodies:
                 assert "P-101" in body and "private@" not in body
                 assert not re.search(r"(?<!\w)\+?\d(?:[ .()-]*\d){9}(?!\w)", body)
+
+
+
+def test_held_items_survive_digest_permission_loss(notices, clock):
+    from logentra_server.models import Role
+
+    operator = user(notices, "pump-tech")
+    rule(notices, CHANNEL_ID, "workorder.created", "user", operator["id"], mode="digest")
+    factory = notices.app.state.SessionLocal
+    with factory.begin() as db:
+        assert stage(db) == 1
+        role = db.get(Role, operator["role_id"])
+        original = role.permissions
+        role.permissions = '["workorders.read"]'
+        held = db.query(Delivery).filter_by(state="held").one()
+        slot = held.digest_slot
+    assert digest.tick(factory, slot) == 0
+    with factory.begin() as db:
+        held = db.query(Delivery).one()
+        assert (held.state, held.digest_slot, held.claim_token, held.finished_at) == ("held", slot, None, None)
+        db.get(Role, operator["role_id"]).permissions = original
+    assert digest.tick(factory, slot) == 1
+    with factory() as db:
+        assert db.query(InboxItem).one().title == "Logentra OS daily summary: 1 update"

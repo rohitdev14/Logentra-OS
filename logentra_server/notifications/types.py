@@ -116,6 +116,9 @@ def _label(value):
     return re.sub(r"(?<!\w)\+?\d(?:[ .()/-]*\d){9,14}(?!\w)", "[contact removed]", text)
 
 
+label = _label
+
+
 def _with_area(db, draft):
     area = db.get(Area, draft.area_id) if draft.area_id else None
     return replace(draft, facts=(*draft.facts, f"Area: {_label(area.name)}")) if area else draft

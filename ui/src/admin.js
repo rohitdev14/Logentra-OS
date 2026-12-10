@@ -830,7 +830,8 @@
       table(["Notification type", "Channel", "Audience", "Site", "Area", "Mode", "Status", "Actions"], choices.items.map(rule => {
         const site = sites.find(item => item.id === rule.site_id);
         return [
-          esc(name(typeChoices, rule.type_key, rule.type_key === "*" ? "All types" : rule.type_key)),
+          esc(name(typeChoices, rule.type_key, rule.type_key === "*" ? "All types" : rule.type_key)) +
+            (rule.preset_key ? ' <span class="pill">From preset</span>' : ""),
           esc(name(choices.channels, rule.channel_id, rule.channel_id)),
           esc(rule.audience === "room" ? "Chat room" : name(targets[rule.audience], rule.target, rule.target)), esc(site?.name || "All sites"),
           esc(name(site?.areas || [], rule.area_id, "All areas")), esc(name(digestModes, rule.mode, "Immediately")), rule.enabled ? "Enabled" : "Disabled",
@@ -843,6 +844,86 @@
       removeRule: row => removeNotification("rules", row, "Delete this notification rule?", refresh),
     });
     bindPages(host, "notice-rules-page", refresh);
+  }
+
+  async function loadNotificationPresets(host) {
+    const [presets, types, choices, sites] = await Promise.all([
+      api.notifications("GET", "presets"), api.notifications("GET", "types"),
+      api.notifications("GET", "rules", undefined, {page_size: 1}), api.listSites(),
+    ]);
+    host.innerHTML = presets.map(preset => `<section class="card" data-preset="${esc(preset.key)}"
+      aria-label="${esc(preset.title)}"><h3>${esc(preset.title)}</h3><p>${esc(preset.description)}</p>
+      ${form(preset.slots.map(slot => select("slot_" + esc(slot.key), slot.title, slot.channels, "",
+        slot.channels.length ? "Choose a channel" : "No eligible channels")).join("") + locationFields(sites), "Preview")}
+      <button type="button" class="btn" data-apply-preset>Apply</button>
+      <button type="button" class="btn" data-remove-preset>Remove</button>
+      <p data-preset-status role="status"></p><div data-preset-result></div>
+    </section>`).join("");
+    for (const preset of presets) {
+      const card = [...host.querySelectorAll("[data-preset]")].find(node => node.dataset.preset === preset.key);
+      const editor = card.querySelector("form");
+      const apply = card.querySelector("[data-apply-preset]");
+      const remove = card.querySelector("[data-remove-preset]");
+      const preview = editor.querySelector('button[type="submit"]');
+      const status = card.querySelector("[data-preset-status]");
+      const result = card.querySelector("[data-preset-result]");
+      const endpoint = "presets/" + encodeURIComponent(preset.key);
+      let count = preset.rule_count;
+      let busy = false;
+      function showCount() {
+        remove.textContent = `Remove (${count})`;
+        remove.disabled = busy || !count;
+      }
+      async function run(action) {
+        if (busy) return;
+        busy = true;
+        preview.disabled = apply.disabled = true;
+        showCount();
+        const error = editor.querySelector(".form-error");
+        report(error, "");
+        try {
+          await action();
+        } catch (failure) {
+          report(error, failure.message);
+        } finally {
+          busy = false;
+          preview.disabled = apply.disabled = false;
+          showCount();
+        }
+      }
+      function expand(data, dry_run) {
+        return run(async () => {
+          const channels = Object.fromEntries(preset.slots.map(slot => [slot.key, data["slot_" + slot.key]]));
+          const response = await api.notifications("POST", endpoint + "/apply", {
+            channels, site_id: data.site_id || null, area_id: data.area_id || null, dry_run,
+          });
+          if (!dry_run) count += response.created.length;
+          status.textContent = `${dry_run ? "Would create" : "Created"} ${response.created.length}, skipped ${response.skipped.length}.`;
+          result.innerHTML = table(["Notification type", "Channel", "Audience", "Mode", "Result"],
+            [...response.created, ...response.skipped].map(row => [
+              types.find(type => type.key === row.type_key)?.title || row.type_key,
+              choices.channels.find(channel => channel.id === row.channel_id)?.name || row.channel_id,
+              row.audience === "room" ? "Chat room" :
+                (row.audience === "role" ? choices.roles : dynamicTargets).find(item => item.id === row.target)?.name || row.target,
+              digestModes.find(mode => mode.id === row.mode)?.name || row.mode,
+              row.reason || (dry_run ? "Would create" : "Created"),
+            ].map(esc)), "No rules.");
+        });
+      }
+      bindLocation(editor, sites, "All areas");
+      bindForm(editor, data => expand(data, true));
+      apply.onclick = () => expand(entries(editor), false);
+      remove.onclick = () => {
+        if (!confirmAction(`Remove all ${count} rules from this preset?`)) return;
+        run(async () => {
+          const response = await api.notifications("DELETE", endpoint + "/rules");
+          count = 0;
+          result.replaceChildren();
+          status.textContent = `Removed ${response.removed}.`;
+        });
+      };
+      showCount();
+    }
   }
 
   async function loadNotificationDeliveries(host) {
@@ -892,7 +973,7 @@
     if (!me?.site_id && !me?.area_id) {
       if (global.LogbookV4.can("settings.manage")) tabs.push(["Channels", loadNotificationChannels]);
       if (global.LogbookV4.can("webhooks.manage")) {
-        tabs.push(["Rules", loadNotificationRules], ["Delivery log", loadNotificationDeliveries]);
+        tabs.push(["Rules", loadNotificationRules], ["Presets", loadNotificationPresets], ["Delivery log", loadNotificationDeliveries]);
       }
     }
     if (!tabs.length) return "<h2>Notifications</h2><p>Notification administration requires installation-wide access.</p>";

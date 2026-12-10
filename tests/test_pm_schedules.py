@@ -2,7 +2,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
-from threading import Barrier, Event
+from threading import Barrier
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
@@ -81,7 +81,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get(PATH + "/plans").json() == {"plans": []}
         nav, = client.get("/api/bootstrap").json()["modules"]
         assert (nav["name"], nav["label"], nav["permission"]) == ("pm_schedules", "PM schedules", "pm.read")
-        assert migration_revisions(app.state.engine) == ({"0017_notification_digest", "pm_0003_overdue_notice"}, {"0017_notification_digest", "pm_0003_overdue_notice"})
+        assert migration_revisions(app.state.engine) == ({"0018_notification_presets", "pm_0003_overdue_notice"}, {"0018_notification_presets", "pm_0003_overdue_notice"})
         require_current_revision(app.state.engine)
     config = tmp_path / "pm.yaml"
     config.write_text("modules:\n  enabled: [pm_schedules]\n", encoding="utf-8")
@@ -96,7 +96,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.post("/api/demo").status_code == 200
         assert not inspect(client.app.state.engine).has_table("pm_plans")
         assert {"pm.due", "pm.overdue"}.isdisjoint({item["key"] for item in client.get("/api/notifications/types").json()})
-        assert migration_revisions(client.app.state.engine) == ({"0017_notification_digest"}, {"0017_notification_digest"})
+        assert migration_revisions(client.app.state.engine) == ({"0018_notification_presets"}, {"0018_notification_presets"})
         assert set(client.get("/api/auth/permissions").json()["permissions"]) == ALL_PERMISSIONS
         role = client.post("/api/roles", json={"name": "local", "permissions": ["equipment.read", "pm.read"]})
         assert role.status_code == 201
@@ -393,31 +393,22 @@ def test_generation_continues_after_one_plan_fails(pm_app, monkeypatch):
         assert occurrence.status == "scheduled" and occurrence.work_order_id is None
 
 
-def test_pm_worker_survives_unexpected_exception(monkeypatch):
-    retried = Event()
-    first_tick = Event()
-
-    def generate(_sessions):
-        if not first_tick.is_set():
-            first_tick.set()
-            raise RuntimeError("abort first tick")
-        retried.set()
-
+def test_pm_worker_isolates_generation_and_overdue_failures(monkeypatch):
     logger = Mock()
     module_logging = Mock()
     module_logging.getLogger.return_value = logger
     monkeypatch.setattr(job, "logging", module_logging)
+    generate = Mock(side_effect=[RuntimeError("abort generation"), None])
+    overdue = Mock(side_effect=[RuntimeError("abort overdue check"), None])
     monkeypatch.setattr(job, "generate", generate)
-    monkeypatch.setattr(job, "notify_overdue", lambda _sessions: None)
-    worker = job.PMWorker(None, Settings(), interval=0.01)
-    worker.start()
-    try:
-        assert retried.wait(5)
-        assert worker.thread.is_alive()
-        logger.exception.assert_called_once_with("PM schedule tick failed")
-    finally:
-        worker.stop()
-    assert not worker.thread.is_alive()
+    monkeypatch.setattr(job, "notify_overdue", overdue)
+    worker = job.PMWorker(None, Settings())
+    worker.stop_event.wait = Mock(side_effect=[False, False, True])
+    worker.run()
+    assert generate.call_count == overdue.call_count == 2
+    assert [call.args for call in logger.exception.call_args_list] == [
+        ("PM schedule generation failed",), ("PM overdue notification check failed",),
+    ]
 
 
 def test_month_anchor_and_dst():

@@ -222,6 +222,8 @@ def route_values(template, actor, phones, objects):
         ids["sid"], ids["aid"] = SITE, OWN_AREA
     if "/notifications/inbox/{iid}" in template:
         ids["iid"] = f"matrix-inbox-{actor}"
+    if "/notifications/presets/{key}" in template:
+        ids["key"] = "inbox_basics"
     if "/notifications/" in template:
         ids.update(cid="matrix-channel", rid="matrix-notice-rule", did="matrix-notice-delivery")
     if "/roles/" in template:
@@ -276,6 +278,8 @@ def request_input(method, template, schema, ids, password):
         value = {"username": "matrix-admin", "password": password}
     elif template == "/api/auth/change-password":
         value = {"current_password": password, "new_password": token_urlsafe(16)}
+    elif template == "/api/notifications/presets/{key}/apply":
+        value = {"dry_run": True}
     elif template == "/api/notifications/digest":
         value = {"time": "08:30"}
     elif template == "/api/equipment/qr-codes":
