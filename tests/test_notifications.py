@@ -570,6 +570,7 @@ def test_inbox_migration_preserves_referencing_rules(database_url, settings):
                 command.upgrade(config, "0015_notification_inbox")
                 with factory() as db:
                     assert db.query(Channel).filter_by(kind="inbox").count() == 1
+                command.upgrade(config, "0018_notification_presets")
                 assert client.delete(BASE + "/rules/" + created["id"]).status_code == 200
                 command.downgrade(config, "0014_notifications")
                 with factory() as db:
