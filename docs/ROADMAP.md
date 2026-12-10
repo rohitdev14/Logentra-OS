@@ -17,6 +17,7 @@ The current release is [v0.8.6](https://github.com/rohitdev14/Logentra-OS/releas
 - **Optional connectors.** A read-only Modbus TCP edge connector (alpha) and a read-only MCP bridge for MCP-compatible apps.
 - **Migrations, roles and storage.** A `migrate` command, `web` and `worker` process roles, and local attachment storage.
 - **Security and reading format.** Shared permission and scope checks on every API route, and readings that carry unit, quality and source.
+- **Notifications part 2.** Chat channels for Slack, Microsoft Teams Workflows, Google Chat, and JSON webhooks, plus an in-app inbox and bell, daily digests, alerts for assigned work and due or overdue PM, and rule presets. Merged into main and scheduled to ship in the next release.
 
 ### v0.7 and earlier
 
@@ -30,9 +31,8 @@ Details of each release are in the [changelog](../CHANGELOG.md) and on the [rele
 
 These are the next steps, in planned order. Dates and scope can change.
 
-1. **Notifications part 2.** Chat channels, an in-app inbox, a daily digest, alerts for assigned and due or overdue work, and presets.
-2. **Work-order extensions.** Failure codes, MTBF and MTTR.
-3. **Spare parts.**
-4. **Temporary-repair register.**
-5. **Signed Windows installer.**
-6. **Mobile app.** Installable from the browser, target Q1 2027.
+1. **Work-order extensions.** Failure codes, MTBF and MTTR.
+2. **Spare parts.**
+3. **Temporary-repair register.**
+4. **Signed Windows installer.**
+5. **Mobile app.** Installable from the browser, target Q1 2027.

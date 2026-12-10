@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added four notification rule presets with preview, apply, and removal controls.
+
 - Added daily notification digests for email, the in-app inbox, and chat, with a site-local schedule and work-order and calendar PM snapshots.
 
 - Added room notifications for Slack, Microsoft Teams Workflows, Google Chat, and JSON webhooks using the existing rules and delivery log.

@@ -119,6 +119,8 @@ The optional `validate_secret` hook checks supplied secret values before saving 
 
 Register a `DigestSection(key, title, permission, build)` in the manifest's `digest_sections` tuple to add a daily summary section. The builder receives the database, a recipient with a location-scoping helper, and the current UTC epoch, and returns plain fact lines without contact information.
 
+Register a `NotificationPreset` in the manifest’s `notification_presets` tuple with the required channel slots and the ordinary rules to create. The shared rule validator checks the expanded rules and skips notification types and roles that are unavailable.
+
 A `NotificationChannel` declares the public configuration fields, validates
 configuration, resolves the destination from the user, and sends a rendered
 message. Keep credentials in the separate write-only secret argument. Avoid

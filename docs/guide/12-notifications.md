@@ -70,6 +70,14 @@ A digest can include your assigned open work orders and the calendar PM plans du
 
 A site- or area-scoped user can see an inbox item only when its location matches their scope. This also applies when a location-bound update, such as a work order with no assigned site, has a missing location.
 
+### Start from a preset
+
+Open **Notifications** and select **Presets** to start with Inbox basics, Maintenance email, Daily summary, or Plant chat room. Pick an existing channel for each requested slot and optionally choose a site and area. A preset creates ordinary rules using those choices. It never creates channels or credentials. Presets that use a digest follow the installation’s digest time, 07:00 in the site time zone by default.
+
+Select **Preview** to see which rules would be created or skipped and why. Select **Apply** to create the rules. Equivalent rules already in the system are skipped. Find the rules on the **Rules** tab with a **From preset** label and edit them as usual.
+
+Select **Remove** on the preset card and confirm to delete the rules still tagged with that preset, including ones you edited. Manually created rules stay in place.
+
 ### Set your preferences
 
 Open **Profile** and find **My notifications**. Select the notification types you want to opt out of and choose **Save preferences**. Handover escalation emails apply when a matching rule exists and you qualify as a recipient.
