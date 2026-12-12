@@ -2,7 +2,7 @@ fastapi==0.165.1
 # OpenTelemetry API 1.46.0 breaks FastAPI 0.165.0 logger setup. 1.46.1 is the highest version verified to work.
 opentelemetry-api==1.46.1
 uvicorn[standard]==0.55.0
-sqlalchemy==2.1.9
+sqlalchemy==2.1.10
 pydantic==2.14.4
 pydantic-settings==2.16.4
 python-multipart==0.0.34
