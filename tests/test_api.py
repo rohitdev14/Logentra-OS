@@ -110,7 +110,7 @@ def test_export_json_and_csv(client: TestClient):
 
 
 def test_audit_log(client: TestClient):
-    client.post("/api/demo")
-    rows = client.get("/api/audit?limit=20").json()
-    actions = {r["action"] for r in rows}
-    assert "ingest" in actions or "sync" in actions or "demo" in actions or "clear" in actions
+    assert client.post("/api/demo").status_code == 200
+    rows = client.get("/api/audit?action=ingest&limit=20").json()
+    assert rows
+    assert all(row["action"] == "ingest" for row in rows)

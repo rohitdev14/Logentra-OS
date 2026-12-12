@@ -227,21 +227,21 @@ def pareto(report, dimension, by):
     for item in report.events:
         code = item.codes.get(dimension)
         grouped[code["id"] if code else None].append(item)
-    rows = []
+    grouped.setdefault(None, [])
+    ranked = []
     for identifier, items in grouped.items():
-        code = items[0].codes.get(dimension)
-        rows.append({"id": identifier, "code": code["code"] if code else "uncoded",
-                     "label": code["label"] if code else "Uncoded", "group": code["group"] if code else None,
-                     "failures": len(items), "downtime_hours": round(sum(item.downtime for item in items) / 3600, 2)})
-    if None not in grouped:
-        rows.append({"id": None, "code": "uncoded", "label": "Uncoded", "group": None, "failures": 0, "downtime_hours": 0.0})
-    field = "failures" if by == "count" else "downtime_hours"
-    rows.sort(key=lambda item: (-item[field], item["code"]))
-    top = rows[:20]
-    if all(row["id"] is not None for row in top):
-        top = sorted([*top[:19], next(row for row in rows if row["id"] is None)],
-                     key=lambda item: (-item[field], item["code"]))
-    return {"period": report.period.view(), "counters": report.counters, "items": top}
+        code = items[0].codes.get(dimension) if items else None
+        seconds = sum(item.downtime for item in items)
+        row = {"id": identifier, "code": code["code"] if code else "uncoded",
+               "label": code["label"] if code else "Uncoded", "group": code["group"] if code else None,
+               "failures": len(items), "downtime_hours": round(seconds / 3600, 2)}
+        rank = len(items) if by == "count" else seconds
+        ranked.append((-rank, row["code"], row))
+    ranked.sort(key=lambda item: item[:2])
+    top = ranked[:20]
+    if all(row["id"] is not None for _, _, row in top):
+        top = [*top[:19], next(item for item in ranked if item[2]["id"] is None)]
+    return {"period": report.period.view(), "counters": report.counters, "items": [row for _, _, row in top]}
 
 
 def csv_response(name, heading, rows, count):
