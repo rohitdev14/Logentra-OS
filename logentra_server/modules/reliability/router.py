@@ -1,11 +1,16 @@
 """Endpoints for the failure-code library."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
 
 from logentra_server import authz
+from logentra_server.pagination import page_result
 
-from . import failures, service, starter
+from . import failures, reports, service, starter
+
+Group = Literal["equipment", "category", "area", "site", "month"]
 
 
 class Patch(BaseModel):
@@ -61,6 +66,38 @@ SettingsChange = create_model(
 def build_router(get_db, get_principal, settings, storage):
     router = APIRouter()
     session, principal = Depends(get_db), Depends(get_principal)
+
+    def report(
+        first: str | None = Query(None, alias="from"), last: str | None = Query(None, alias="to"),
+        site_id: str | None = None, area_id: str | None = None, category: str | None = None,
+        equipment_id: str | None = None, db=session, identity=principal,
+    ):
+        return reports.load(db, identity, first, last, site_id, area_id, category, equipment_id)
+
+    data = Depends(report)
+
+    @router.get("/metrics")
+    def metrics(group_by: Group = "equipment", selected=data):
+        return selected.measures(group_by)
+
+    @router.get("/pareto")
+    def pareto(dimension: str = "problem", by: Literal["count", "downtime"] = "count", selected=data):
+        return reports.pareto(selected, dimension, by)
+
+    @router.get("/failures")
+    def failure_list(page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), selected=data):
+        start = (page - 1) * page_size
+        items = [item.view() for item in selected.events[start:start + page_size]]
+        return {"period": selected.period.view(), "counters": selected.counters,
+                **page_result(items, len(selected.events), page, page_size)}
+
+    @router.get("/failures.csv")
+    def failures_csv(selected=data):
+        return reports.failures_csv(selected)
+
+    @router.get("/metrics.csv")
+    def metrics_csv(group_by: Group = "equipment", selected=data):
+        return reports.metrics_csv(selected, group_by)
 
     @router.get("/dimensions")
     def dimensions(db=session):

@@ -142,7 +142,46 @@ Set `ModuleManifest.work_order_extensions` to a tuple of `WorkOrderExtension` de
 ## Reliability
 
 The bundled `reliability` module owns the installation-wide failure-code library. It ships with Problem, Cause and Remedy dimensions. Use `/api/reliability/dimensions`, `/api/reliability/codes` and `/api/reliability/codes/starter` to read the library, manage dimensions and codes, or load the starter set. Supervisors and technicians receive `reliability.read` and `reliability.record`. Library writes require installation-wide `reliability.manage` access. The Failure extension adds a tab to corrective work orders with equipment.
-Read the full record at `GET /api/reliability/work-orders/{wid}`. Write it with
+Read the full record at `GET /api/reliability/work-orders/{wid}` with
+`reliability.read` and `workorders.read`. Write it with
 `PUT` on the same path using `reliability.record` and an existing work-order edit
 permission. `/api/reliability/settings` exposes `require_at` and `tracking_start`
 for readers and permits installation-wide managers to change them.
+
+
+Operations → Reliability uses five GET routes under `/api/reliability`, all
+requiring `reliability.read`. The reports apply the caller’s equipment and
+work-order scope. Filters are `from` and `to` (inclusive local dates, default
+365 days ending today), `site_id`, `area_id`, `category` (case-insensitive exact
+match), and `equipment_id`.
+
+| Route | Result |
+| --- | --- |
+| `/metrics` | Total and groups by equipment (default), category, area, site or local month via `group_by`. |
+| `/pareto` | Up to 20 rows, including Uncoded, ranked by `by=count` or `by=downtime` for `dimension` (default `problem`). |
+| `/failures` | Newest-first failure events with equipment, location, effective UTC times, downtime minutes and codes. Set `page` and `page_size` (default 50, maximum 200). |
+| `/metrics.csv` | Group key and label, failure, restored and open counts, downtime, operating and window hours, MTBF and MTTR hours, availability and both low-sample flags. |
+| `/failures.csv` | Work-order ID, equipment tag, site, area, failure and restoration times in UTC and site-local time, downtime minutes, and code and label for each active dimension. |
+
+CSV downloads use UTF-8 with BOM, protect spreadsheet cells, omit failure
+notes and set `X-Logentra-Truncated: 1` if more than 50,000 rows match.
+Local timestamps use `YYYY-MM-DD HH:MM`.
+
+Only Yes failure records on corrective orders with equipment count. The
+observation window starts at the latest of the selected start, `tracking_start`
+and equipment creation. It ends at the selected period end or now. A site’s
+time zone sets the local date and month boundaries. Downtime merges overlapping
+outages and clips them to the window. Operating hours are window hours minus
+downtime. MTBF divides operating hours by failures, MTTR averages full
+failure-to-restoration hours for restored failures, and availability divides
+operating hours by window hours. Pooling uses the sum of the underlying hours
+and counts. MTBF and MTTR flag samples below three. Monthly counts use failure
+start dates, while downtime is clipped to each month. Pareto sums individual
+outages, so it can exceed merged downtime.
+
+The JSON reports include coverage counters for unanswered completed or closed
+corrective orders linked to equipment, failures uncoded in any active required
+dimension, invalid failure records with restoration before failure, and
+corrective orders unlinked to equipment. Counts come from records. A record
+flipped Yes, No, Yes publishes `FailureRecorded` twice and counts once.
+A repeat-failure notice in a later release must also count records.

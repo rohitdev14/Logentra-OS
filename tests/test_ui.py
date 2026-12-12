@@ -1616,3 +1616,71 @@ def test_reliability_failure_tab_and_close_out(tmp_path, unused_tcp_port):
             browser.close()
     finally:
         server.should_exit = True
+
+
+def test_reliability_operations_reports(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(tmp_path / "reliability-reports.db", unused_tcp_port, role="web", auth_mode="users",
+                           bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-pass")
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            session = api.post("/api/auth/login", json={"username": "admin", "password": "northbrook-pass"})
+            headers = {"Authorization": "Bearer " + session.json()["token"]}
+            assert api.post("/api/demo", headers=headers, json={}).status_code == 200
+            for role in ("supervisor", "viewer"):
+                response = api.post("/api/users", headers=headers,
+                                    json={"username": role, "role": role, "password": "northbrook-pass"})
+                assert response.status_code == 201, response.text
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.goto(url)
+
+            def sign_in(role):
+                page.locator("#login-user").fill(role)
+                page.locator("#login-pass").fill("northbrook-pass")
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                expect(page.locator("#login-gate")).to_be_hidden()
+
+            sign_in("supervisor")
+            nav = page.get_by_role("button", name="Reliability", exact=True)
+            nav.focus()
+            page.keyboard.press("Enter")
+            screen = page.locator("[data-rel-summary]")
+            expect(screen.locator("[data-summary]").get_by_text("P-101", exact=True)).to_be_visible()
+            expect(screen.locator("[data-pareto]").get_by_text("Leak", exact=True)).to_be_visible()
+            screen.get_by_label("Period").select_option("90")
+            screen.get_by_label("Group by").select_option("month")
+            screen.get_by_label("Rank by").select_option("downtime")
+            screen.get_by_label("Equipment filter").select_option("eq_p101")
+            expect(screen.get_by_role("button", name="P-101 seal leak repaired")).to_be_visible()
+            expect(screen.locator("[data-months]").locator("tbody tr")).not_to_have_count(0)
+            for name in ("metrics", "failures"):
+                export = screen.get_by_role("link", name=f"Export CSV ({name})")
+                expect(export).to_have_attribute("href", re.compile(r"from=.*&to=.*&equipment_id=eq_p101"))
+            with page.expect_download() as download:
+                screen.get_by_role("link", name="Export CSV (failures)").click()
+            assert download.value.suggested_filename == "reliability-failures.csv"
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), page.evaluate("""
+                [...document.querySelectorAll("*")].filter(element =>
+                    element.getBoundingClientRect().right > innerWidth &&
+                    !element.closest(".table-wrap")
+                ).map(element => [element.tagName, element.className, element.getBoundingClientRect().right])
+            """)
+            screen.get_by_role("button", name="P-101 seal leak repaired").click()
+            expect(page.get_by_role("heading", name="P-101 seal leak repaired")).to_be_visible()
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.locator("#logout-btn").click()
+            sign_in("viewer")
+            expect(nav).to_have_count(0)
+            browser.close()
+    finally:
+        server.should_exit = True

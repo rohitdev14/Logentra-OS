@@ -2,7 +2,7 @@
 
 ## Who this is for
 
-Administrators can manage the installation-wide failure-code library. Supervisors and technicians can read it through the API.
+Administrators can manage the installation-wide failure-code library. Supervisors and technicians can read it and open Reliability from Operations.
 
 ## Before you start
 
@@ -32,6 +32,22 @@ Open the **Failure** tab on a corrective work order linked to equipment. Answer 
 ### Configure close-out
 
 In Admin, open Failure codes and find **Close-out**. Leave **Require failure details** Off to make the Failure tab optional. We recommend **At completion** when your team is ready to require an answer. At closure applies the check when someone closes the order instead. A Yes answer also needs a code in each active required list. Set **Tracking start (UTC)** to record when the installation began collecting failure details.
+
+### Read the Summary
+
+Open **Reliability** in Operations. Choose a **Period** and use the site, area, category or equipment filters. Use **Group by** to compare equipment, categories, areas, sites or months. Choose an **Equipment filter** to see the failure events and monthly results for one asset.
+
+The window uses calendar hours and the equipment site’s time zone. It starts on the latest of the selected start date, tracking start, and equipment creation date. It ends at the close of the selected period or now, whichever comes first. Moving tracking start forward excludes earlier time and failures. Downtime merges overlapping outages and includes open outages through the window end. Operating time is the window minus downtime. MTBF divides operating time by the failure count. MTTR averages the full time from failure to restoration for restored failures. This can include waiting when the failure time defaults to work-order creation. Availability divides operating time by the window. Groups pool hours and counts.
+
+A low sample means fewer than three failures for MTBF or fewer than three restored failures for MTTR. Counts remain visible. Unanswered counts completed or closed corrective orders with equipment and no Yes or No answer. Uncoded counts failures missing a required code. Invalid counts records with restoration earlier than failure. Unlinked counts corrective orders without equipment.
+
+### Read the Pareto
+
+Choose a **Dimension** and use **Rank by** to sort codes by count or downtime. Uncoded shows failures without a code in the selected dimension. Pareto downtime sums individual outages, so its total can exceed merged downtime in Summary.
+
+### Export CSV files
+
+Use **Export CSV (metrics)** for the selected grouping or **Export CSV (failures)** for the matching events and codes. The failures export includes UTC and site-local times. The screen reports when the file reaches the 50,000-row export cap.
 
 ## What happens next
 

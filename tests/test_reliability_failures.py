@@ -223,10 +223,14 @@ def test_access_permissions_and_scope(settings):
         role = client.post("/api/roles", json={"name": "reader", "permissions": [
             "workorders.read", "reliability.read", "reliability.record",
         ]}).json()["id"]
+        read_only = client.post("/api/roles", json={"name": "report-reader", "permissions": [
+            "reliability.read",
+        ]}).json()["id"]
         for name, data in (
             ("supervisor", {"role": "supervisor"}), ("technician", {"role": "technician"}),
             ("viewer", {"role": "viewer"}), ("ingest", {"role": "ingest"}),
             ("scoped", {"role": "technician", "site_id": site}), ("reader", {"role_id": role}),
+            ("report-reader", {"role_id": read_only}),
         ):
             assert client.post("/api/users", json={"username": name, "password": "northbrook-pass", **data}).status_code == 201
         core, url = paths(visible)
@@ -241,9 +245,13 @@ def test_access_permissions_and_scope(settings):
         sign_in("reader")
         assert client.get(url).status_code == 200
         assert client.put(url, json={"is_failure": False}).status_code == 403
+        sign_in("report-reader")
+        assert client.get(url).status_code == 403
+        assert client.get(BASE + "/metrics").status_code == 200
         for name in ("viewer", "ingest"):
             sign_in(name)
             assert client.get(url).status_code == 403
+            assert client.get(BASE + "/metrics").status_code == 403
             bootstrap = client.get("/api/bootstrap")
             if name == "ingest":
                 assert bootstrap.status_code == 403

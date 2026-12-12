@@ -40,6 +40,10 @@ An attempt to enter a ninth nested publish raises `RuntimeError`. A publish's
 | `PMOverdue` | — | PM plan and occurrence facts | An open calendar occurrence passes its site-local due date |
 | `FailureRecorded` | — | Work order, equipment, and effective failure time | A failure record changes to Yes |
 
+Reliability counts come from failure records. Changing one record from Yes to
+No and back to Yes publishes `FailureRecorded` twice and counts as one failure.
+A repeat-failure notice in a later release must also count records.
+
 Changing the assignee on an existing order also emits `workorder.updated`. A patch that closes the order emits `workorder.closed` instead. The PM module events have no webhook name.
 
 Subscribe to `DomainEvent` for all events, or to a family such as

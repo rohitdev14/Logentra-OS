@@ -142,10 +142,15 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | PATCH | `/api/reliability/codes/{id}` | authenticated | `reliability.manage`, unscoped |
 | GET | `/api/reliability/dimensions` | authenticated | `reliability.read`, scoped |
 | PATCH | `/api/reliability/dimensions/{key}` | authenticated | `reliability.manage`, unscoped |
+| GET | `/api/reliability/failures` | authenticated | `reliability.read`, scoped |
+| GET | `/api/reliability/failures.csv` | authenticated | `reliability.read`, scoped |
+| GET | `/api/reliability/metrics` | authenticated | `reliability.read`, scoped |
+| GET | `/api/reliability/metrics.csv` | authenticated | `reliability.read`, scoped |
+| GET | `/api/reliability/pareto` | authenticated | `reliability.read`, scoped |
 | GET | `/api/reliability/settings` | authenticated | `reliability.read`, scoped |
 | PATCH | `/api/reliability/settings` | authenticated | `reliability.manage`, unscoped |
-| GET | `/api/reliability/work-orders/{wid}` | authenticated | `reliability.read`, scoped |
-| PUT | `/api/reliability/work-orders/{wid}` | authenticated | `reliability.record`, scoped |
+| GET | `/api/reliability/work-orders/{wid}` | authenticated | `reliability.read` and `workorders.read`, scoped |
+| PUT | `/api/reliability/work-orders/{wid}` | authenticated | `reliability.record`, `workorders.create` or `workorders.assign`, scoped |
 | GET | `/api/roles` | authenticated | `users.manage`, unscoped |
 | POST | `/api/roles` | authenticated | `users.manage`, unscoped |
 | DELETE | `/api/roles/{rid}` | object | `role.manage`, `users.manage`, unscoped |

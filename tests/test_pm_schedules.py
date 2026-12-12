@@ -79,7 +79,10 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
     app = create_app(settings)
     with browser(app) as client:
         assert client.get(PATH + "/plans").json() == {"plans": []}
-        nav, reliability = client.get("/api/bootstrap").json()["modules"]
+        modules = {row["view"]: row for row in client.get("/api/bootstrap").json()["modules"]}
+        nav = next(row for row in modules.values() if row["name"] == "pm_schedules")
+        reliability = modules["reliability.codes"]
+        assert modules["reliability.summary"]["permission"] == "reliability.read"
         assert (reliability["name"], reliability["label"], reliability["permission"]) == (
             "reliability", "Failure codes", "reliability.manage",
         )

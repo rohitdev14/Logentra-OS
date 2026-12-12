@@ -1,9 +1,12 @@
 """Generic starter codes for a new library or the fictional demo."""
 
-from logentra_server.models import WorkOrder
+from datetime import datetime, timedelta, timezone
+
+from logentra_server.models import Equipment, WorkOrder
+from logentra_server.workorders import create_work_order
 
 from . import failures, service
-from .models import Code, Failure
+from .models import Code, Failure, Setting
 
 STARTERS = {
     "problem": (
@@ -60,6 +63,7 @@ def load_starter(db, actor="system", user_id=None):
 def seed_demo(context):
     db = context.db
     load_starter(db, context.actor, context.user_id)
+    _seed_history(context)
     samples = {
         "AHU-12 belt replacement close-out, photos filed": ("problem", "cause", "remedy"),
         "TK-03 level transmitter calibration accepted": (),
@@ -77,3 +81,46 @@ def seed_demo(context):
             failures.save(db, order, {"is_failure": bool(dimensions), "failed_at": None, "restored_at": None,
                                       "codes": picks, "note": None},
                           context.actor, context.user_id, quiet=True)
+
+
+def _seed_history(context):
+    db = context.db
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    earliest = now - timedelta(days=60)
+    tracking = db.get(Setting, "tracking_start")
+    # The demo replaces the dataset. Move the initial tracking boundary back
+    # with the fictional equipment history while preserving a manually set date.
+    initial_setting = tracking.value == tracking.updated_at
+    demo_mode = getattr(db.info.get("notification_settings"), "demo_mode", False)
+    if (demo_mode or initial_setting) and datetime.fromisoformat(tracking.value) > earliest:
+        tracking.value = earliest.isoformat().replace("+00:00", "Z")
+        tracking.updated_at = tracking.value
+    active = {row["key"] for row in service.dimensions(db) if row["active"]}
+    samples = (
+        ("p101-seal", "eq_p101", "P-101 seal leak repaired", 53, 6, "LEAK"),
+        ("m204-vibration", "eq_m204", "M-204 vibration after restart", 38, 4, "VIBRATION"),
+        ("p101-flange", "eq_p101", "P-101 discharge flange leak repaired", 17, 5, "LEAK"),
+        ("ahu12-airflow", "eq_ahu12", "AHU-12 low airflow investigation", 4, None, "LOW_FLOW"),
+    )
+    for key, equipment_id, title, days, hours, problem in samples:
+        identifier = f"wo_demo_rel_{key}"
+        if equipment_id not in context.equipment_ids or db.get(WorkOrder, identifier):
+            continue
+        equipment = db.get(Equipment, equipment_id)
+        equipment.created_at = min(equipment.created_at, earliest.replace(tzinfo=None).isoformat())
+        failed = now - timedelta(days=days)
+        restored = (failed + timedelta(hours=hours)).isoformat() if hours else None
+        order = create_work_order(
+            db, {"id": identifier, "title": title, "equipment_id": equipment_id,
+                 "status": "done" if hours else "open", "work_type": "corrective"},
+            actor=context.actor, user_id=context.user_id, source="demo", fire_webhooks=False, commit=False,
+        )
+        order.created_at = failed.isoformat()
+        order.completed_at = restored
+        category = (failures.equipment_category(db, order) or "").strip()
+        wanted = {"problem": problem, "cause": "WEAR", "remedy": "REPAIRED"} if hours else {"problem": problem}
+        codes = {row["dimension_key"]: row["id"] for row in service.list_codes(db, category=category)
+                 if row["dimension_key"] in active and row["selectable"]
+                 and (category or not row["equipment_category"]) and row["code"] == wanted.get(row["dimension_key"])}
+        failures.save(db, order, {"is_failure": True, "failed_at": failed.isoformat(), "restored_at": restored,
+                                  "codes": codes, "note": None}, context.actor, context.user_id, quiet=True)

@@ -381,4 +381,299 @@
       }
     },
   });
+  function reportTable(host, headings, rows) {
+    if (!rows.length) {
+      host.replaceChildren(node("p", "No results for these filters."));
+      return;
+    }
+    const table = node("table");
+    table.className = "sheet";
+    const header = table.createTHead().insertRow();
+    for (const name of headings) {
+      const heading = node("th", name);
+      heading.scope = "col";
+      header.append(heading);
+    }
+    const body = table.createTBody();
+    for (const {cells, muted} of rows) {
+      const row = body.insertRow();
+      if (muted) row.style.opacity = ".72";
+      for (const value of cells) {
+        const cell = row.insertCell();
+        if (value instanceof Node) cell.append(value);
+        else cell.textContent = value ?? "–";
+      }
+    }
+    host.replaceChildren(table);
+  }
+
+  const reportFigures = [
+    ["Failures", "failures"], ["Restored", "restored_failures"], ["Open", "open_failures"],
+    ["Downtime (h)", "downtime_hours"], ["Operating (h)", "operating_hours"],
+    ["Window (h)", "window_hours"], ["MTBF (h)", "mtbf_hours"],
+    ["MTTR (h)", "mttr_hours"], ["Availability", "availability"],
+  ];
+
+  function summaryRow(label, figures) {
+    const cells = reportFigures.map(([, key]) => key === "availability" && figures[key] !== null
+      ? (figures[key] * 100).toFixed(2) + "%" : figures[key]);
+    const flags = [
+      figures.low_sample && "MTBF",
+      figures.mttr_low_sample && "MTTR",
+    ].filter(Boolean);
+    return {cells: [label, ...cells, flags.join(", ") || "–"], muted: flags.length > 0};
+  }
+
+  function reportDate(day, offset) {
+    const date = new Date(day + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  }
+
+  async function mountSummary(root) {
+    const form = root.querySelector("form");
+    const fields = form.elements;
+    const status = root.querySelector("[role=status]");
+    const error = root.querySelector("[role=alert]");
+    const areas = fields.area_id;
+    const state = window.Logbook.getState();
+    const read = (path, params) => request("GET", path + "?" + params);
+    let version = 0;
+    let today;
+    let page = 1;
+    let sites = [];
+
+    function params() {
+      const query = new URLSearchParams();
+      for (const key of ["from", "to", "site_id", "area_id", "category", "equipment_id"]) {
+        if (fields[key].value) query.set(key, fields[key].value);
+      }
+      return query;
+    }
+
+    function setDates() {
+      const custom = fields.period.value === "custom";
+      fields.from.required = fields.to.required = custom;
+      if (custom || !today) return;
+      fields.to.value = today;
+      fields.from.value = fields.period.value === "ytd" ? today.slice(0, 4) + "-01-01"
+        : reportDate(today, 1 - Number(fields.period.value));
+    }
+
+    function setAreas() {
+      const selected = fields.site_id.value;
+      const choices = selected ? sites.filter(site => site.id === selected) : sites;
+      areas.replaceChildren(option("All areas", ""),
+        ...choices.flatMap(site => site.areas.map(area => option(
+          selected ? area.name : site.name + " / " + area.name, area.id))));
+    }
+
+    async function refresh() {
+      if (!form.reportValidity()) return;
+      const sequence = ++version;
+      const query = params();
+      const group = new URLSearchParams(query);
+      group.set("group_by", fields.group_by.value);
+      const ranking = new URLSearchParams(query);
+      ranking.set("dimension", fields.dimension.value || "problem");
+      ranking.set("by", fields.by.value);
+      const events = new URLSearchParams(query);
+      events.set("page", page);
+      const monthly = new URLSearchParams(query);
+      monthly.set("group_by", "month");
+      error.textContent = "";
+      status.textContent = "Loading reliability reports…";
+      try {
+        const [summary, pareto, list, timeline] = await Promise.all([
+          read("/metrics", group), read("/pareto", ranking),
+          query.has("equipment_id") ? read("/failures", events) : null,
+          query.has("equipment_id") ? read("/metrics", monthly) : null,
+        ]);
+        if (sequence !== version || !root.isConnected) return;
+        const counts = summary.counters;
+        root.querySelector("[data-coverage]").textContent =
+          `Unanswered: ${counts.unanswered} · Uncoded: ${counts.uncoded} · Invalid: ${counts.invalid} · Unlinked: ${counts.unlinked}`;
+        reportTable(root.querySelector("[data-summary]"), ["Group", ...reportFigures.map(([label]) => label), "Low sample"],
+          [summaryRow("Total", summary.total), ...summary.groups.map(row => summaryRow(row.label, row))]);
+        const field = ranking.get("by") === "count" ? "failures" : "downtime_hours";
+        const max = Math.max(1, ...pareto.items.map(row => row[field]));
+        const ranked = pareto.items.map(row => {
+          const bar = node("progress");
+          bar.max = max;
+          bar.value = row[field];
+          bar.setAttribute("aria-label", row.label + ": " + row[field]);
+          bar.style.width = "6rem";
+          return {cells: [row.code, row.label, row.group, row.failures, row.downtime_hours, bar]};
+        });
+        reportTable(root.querySelector("[data-pareto]"), ["Code", "Label", "Group", "Failures", "Downtime (h)", "Rank"], ranked);
+        root.querySelector("[data-detail]").hidden = !list;
+        root.querySelector("[data-pick-equipment]").hidden = Boolean(list);
+        if (list) {
+          const rows = list.items.map(row => {
+            const link = button(row.title, null);
+            link.dataset.act = "wo-open";
+            link.dataset.id = row.work_order_id;
+            return {cells: [link, row.failed_at, row.restored_at, row.downtime_minutes,
+              Object.values(row.codes).map(code => code.label).join(", ")]};
+          });
+          reportTable(root.querySelector("[data-events]"), ["Work order", "Failed (UTC)", "Restored (UTC)", "Downtime (min)", "Codes"], rows);
+          reportTable(root.querySelector("[data-months]"), ["Month", "Failures", "Downtime (h)"],
+            timeline.groups.map(row => ({cells: [row.label, row.failures, row.downtime_hours]})));
+          root.querySelector("[data-prev]").disabled = page <= 1;
+          root.querySelector("[data-next]").disabled = page >= list.pages;
+          root.querySelector("[data-page]").textContent = "Page " + page + " of " + Math.max(1, list.pages);
+        }
+        status.textContent = "Showing " + summary.period.from + " to " + summary.period.to + ".";
+      } catch (failure) {
+        if (sequence === version) {
+          error.textContent = failure.message;
+          status.textContent = "";
+        }
+      }
+    }
+
+    for (const link of root.querySelectorAll("[data-export]")) {
+      link.onclick = async event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        try {
+          const response = await request("GET", link.getAttribute("href").slice("/api/reliability".length));
+          const url = URL.createObjectURL(await response.blob());
+          const download = node("a");
+          download.href = url;
+          download.download = "reliability-" + link.dataset.export + ".csv";
+          download.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          if (response.headers.has("X-Logentra-Truncated")) status.textContent = "Export capped at 50,000 rows.";
+        } catch (failure) {
+          error.textContent = failure.message;
+        }
+      };
+    }
+
+    function update() {
+      page = 1;
+      const query = params();
+      for (const link of root.querySelectorAll("[data-export]")) {
+        const filters = new URLSearchParams(query);
+        if (link.dataset.export === "metrics") filters.set("group_by", fields.group_by.value);
+        link.href = "/api/reliability/" + link.dataset.export + ".csv?" + filters;
+      }
+      refresh();
+    }
+
+    form.onchange = event => {
+      if (event.target === fields.site_id) setAreas();
+      if (event.target === fields.period) setDates();
+      if (event.target === fields.from || event.target === fields.to) fields.period.value = "custom";
+      update();
+    };
+    form.onsubmit = event => { event.preventDefault(); update(); };
+    root.querySelector("[data-prev]").onclick = () => { page--; refresh(); };
+    root.querySelector("[data-next]").onclick = () => { page++; refresh(); };
+    fillCategories(root);
+    const tagField = state.equipmentFields.find(field => field.key === "tag")?.id;
+    const equipment = state.equipmentIndex?.length ? state.equipmentIndex : state.equipment.map(
+      item => ({id: item.id, tag: item.values[tagField]}));
+    fields.equipment_id.append(...equipment.map(item => option(item.tag || item.id, item.id)));
+
+    status.textContent = "Loading reliability reports…";
+    try {
+      const [defaultReport, dimensions, locations] = await Promise.all([
+        request("GET", "/metrics"), request("GET", "/dimensions"), window.LogbookAPI.listSites(),
+      ]);
+      if (!root.isConnected) return;
+      today = defaultReport.period.to;
+      sites = locations;
+      fields.site_id.append(...sites.map(site => option(site.name, site.id)));
+      setAreas();
+      fields.dimension.replaceChildren(...dimensions.dimensions.filter(item => item.active)
+        .map(item => option(item.label, item.key)));
+      if (Array.from(fields.dimension.options).some(item => item.value === "problem")) fields.dimension.value = "problem";
+      setDates();
+      update();
+    } catch (failure) {
+      status.textContent = "";
+      error.textContent = failure.message;
+    }
+  }
+
+  window.LogentraModules.register("reliability.summary", () => {
+    queueMicrotask(() => {
+      const root = document.querySelector("[data-rel-summary]");
+      if (root && !root.dataset.bound) {
+        root.dataset.bound = "true";
+        mountSummary(root);
+      }
+    });
+    return `<style>
+      @media (max-width: 720px) {
+        .main:has([data-rel-summary]) .topbar { height:auto; min-height:54px; padding-block:.35rem; }
+        .main:has([data-rel-summary]) .topbar-right { min-width:0; flex:1; }
+        .main:has([data-rel-summary]) .search { width:auto; min-width:0; flex:0 1 5rem; }
+        .main:has([data-rel-summary]) .demo-banner { position:static; }
+      }
+    </style><section data-rel-summary style="min-width:0">
+      <h2>Reliability</h2>
+      <form>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:0.75rem">
+          <label class="fld"><span>Period</span><select name="period">
+            <option value="30">30 days</option><option value="90">90 days</option>
+            <option value="365" selected>365 days</option><option value="ytd">Year to date</option>
+            <option value="custom">Custom dates</option>
+          </select></label>
+          <label class="fld"><span>From</span><input type="date" name="from"></label>
+          <label class="fld"><span>To</span><input type="date" name="to"></label>
+          <label class="fld"><span>Site</span><select name="site_id"><option value="">All sites</option></select></label>
+          <label class="fld"><span>Area</span><select name="area_id"><option value="">All areas</option></select></label>
+          <label class="fld"><span>Category</span><input name="category" list="rel-report-categories"></label>
+          <datalist id="rel-report-categories"></datalist>
+          <label class="fld"><span>Equipment filter</span><select name="equipment_id"><option value="">All equipment</option></select></label>
+          <label class="fld"><span>Group by</span><select name="group_by">
+            <option value="equipment">Equipment</option><option value="category">Category</option>
+            <option value="area">Area</option><option value="site">Site</option><option value="month">Month</option>
+          </select></label>
+        </div>
+        <div class="row" style="flex-wrap:wrap">
+          <a class="btn" href="/api/reliability/metrics.csv" data-export="metrics">Export CSV (metrics)</a>
+          <a class="btn" href="/api/reliability/failures.csv" data-export="failures">Export CSV (failures)</a>
+        </div>
+        <p role="status"></p><p role="alert"></p>
+        <h3>Summary</h3><p data-coverage></p>
+        <div class="table-wrap" tabindex="0" aria-label="Summary table" data-summary></div>
+        <h3>Pareto</h3>
+        <div class="row" style="flex-wrap:wrap">
+          <label class="fld"><span>Dimension</span><select name="dimension"></select></label>
+          <label class="fld"><span>Rank by</span><select name="by"><option value="count">Count</option>
+            <option value="downtime">Downtime</option></select></label>
+        </div>
+        <div class="table-wrap" tabindex="0" aria-label="Pareto table" data-pareto></div>
+      </form>
+      <h3>Equipment</h3>
+      <p data-pick-equipment>Choose an equipment filter to see its failures and monthly downtime.</p>
+      <div data-detail hidden>
+        <h4>Monthly failures and downtime</h4>
+        <div class="table-wrap" tabindex="0" aria-label="Monthly failures" data-months></div>
+        <h4>Failure events</h4>
+        <div class="table-wrap" tabindex="0" aria-label="Failure events" data-events></div>
+        <button class="btn" type="button" data-prev>Previous page</button>
+        <span data-page></span>
+        <button class="btn" type="button" data-next>Next page</button>
+      </div>
+      <details>
+        <summary>How these are calculated</summary>
+        <p>These figures use calendar time, 24 hours a day, seven days a week. Each equipment window
+        starts at the latest of the selected start date, the tracking start (tracking_start), and the
+        equipment creation date. It ends at the selected period end or now, whichever comes first.
+        Dates and month boundaries use the equipment site’s time zone.</p>
+        <p>Downtime merges overlapping outages. Open failures contribute downtime through the end of
+        the window. Operating time is the window less downtime. MTBF divides operating time by
+        failures. MTTR averages the full time from failure to restoration for restored failures.
+        It can include waiting because the failed time defaults to work-order creation.</p>
+        <p>Availability divides operating time by window time. Group figures pool the underlying
+        hours and counts. Low sample means fewer than three failures for MTBF or fewer than three
+        restorations for MTTR. Pareto totals individual outages, so they can exceed merged downtime.</p>
+      </details>
+    </section>`;
+  });
 })();

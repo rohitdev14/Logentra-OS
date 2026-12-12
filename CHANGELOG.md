@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added Reliability in Operations with MTBF, MTTR, downtime, availability, Pareto, equipment failure history and site-local CSV exports.
+
 - Added a Failure tab on corrective work orders with equipment, with optional close-out requirements and delete protection for used failure codes.
 
 - Added the failure-code library with Problem, Cause, and Remedy lists, an Admin screen, and optional starter codes.
