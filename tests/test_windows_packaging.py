@@ -34,7 +34,10 @@ def test_pyinstaller_spec_includes_runtime_assets():
                   "logentra_server/templates/qr_phone.html",
                   "logentra_server/modules/pm_schedules/__init__.py",
                   "logentra_server/modules/pm_schedules/versions/*.py",
-                  "logentra_server/modules/pm_schedules/assets/*.js"):
+                  "logentra_server/modules/pm_schedules/assets/*.js",
+                  "logentra_server/modules/reliability/__init__.py",
+                  "logentra_server/modules/reliability/versions/*.py",
+                  "logentra_server/modules/reliability/assets/*.js"):
         assert asset in spec
     assert "APP_VERSION" in spec
 

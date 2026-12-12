@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added the failure-code library with Problem, Cause, and Remedy lists, an Admin screen, and optional starter codes.
+
 - Added a work type to work orders and an extension point that lets modules add close-out requirements, data and a tab to a work order.
 
 - Added four notification rule presets with preview, apply, and removal controls.

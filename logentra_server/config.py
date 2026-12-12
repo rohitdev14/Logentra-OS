@@ -35,7 +35,7 @@ class MqttConfig(BaseModel):
 
 
 class ModulesConfig(BaseModel):
-    enabled: list[str] = Field(default_factory=lambda: ["pm_schedules"])
+    enabled: list[str] = Field(default_factory=lambda: ["pm_schedules", "reliability"])
     search_paths: list[Path] = Field(default_factory=list)
 
 

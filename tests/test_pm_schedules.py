@@ -79,9 +79,19 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
     app = create_app(settings)
     with browser(app) as client:
         assert client.get(PATH + "/plans").json() == {"plans": []}
-        nav, = client.get("/api/bootstrap").json()["modules"]
+        nav, reliability = client.get("/api/bootstrap").json()["modules"]
+        assert (reliability["name"], reliability["label"], reliability["permission"]) == (
+            "reliability", "Failure codes", "reliability.manage",
+        )
         assert (nav["name"], nav["label"], nav["permission"]) == ("pm_schedules", "PM schedules", "pm.read")
-        assert migration_revisions(app.state.engine) == ({"0019_work_order_type", "pm_0003_overdue_notice"}, {"0019_work_order_type", "pm_0003_overdue_notice"})
+        from alembic.script import ScriptDirectory
+        from logentra_server.database import alembic_config
+
+        heads = {"pm_0003_overdue_notice", "rel_0001_failure_codes"}
+        assert set(ScriptDirectory.from_config(alembic_config(settings=settings)).get_heads()) == {
+            "0019_work_order_type", *heads,
+        }
+        assert migration_revisions(app.state.engine) == (heads, heads)
         require_current_revision(app.state.engine)
     config = tmp_path / "pm.yaml"
     config.write_text("modules:\n  enabled: [pm_schedules]\n", encoding="utf-8")

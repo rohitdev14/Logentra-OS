@@ -239,7 +239,7 @@ ROUTE_POLICIES = {
     ('POST', '/api/work-orders'): authenticated('workorders.create'),
     ('DELETE', '/api/work-orders/{wid}'): object_policy('work_order', 'delete', 'wid', any_of=('users.manage', 'workorders.assign', 'workorders.create')),
     ('GET', '/api/work-orders/{wid}'): object_policy('work_order', 'get_work_order', 'wid', 'workorders.read'),
-    ('PATCH', '/api/work-orders/{wid}'): object_policy('work_order', 'edit', 'wid', any_of=('workorders.create', 'workorders.assign'), condition='work_order_fields'),
+    ('PATCH', '/api/work-orders/{wid}'): object_policy('work_order', 'edit', 'wid', any_of=('workorders.create', 'workorders.assign'), condition='work_order_patch_fields'),
     ('POST', '/api/work-orders/{wid}/assign'): object_policy('work_order', 'assign', 'wid', 'workorders.assign'),
     ('POST', '/api/work-orders/{wid}/attachments'): object_policy('work_order', 'add_attachment', 'wid', any_of=('workorders.create', 'workorders.assign')),
     ('POST', '/api/work-orders/{wid}/comments'): object_policy('work_order', 'add_comment', 'wid', any_of=('workorders.create', 'workorders.assign', 'workorders.close')),

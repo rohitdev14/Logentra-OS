@@ -6,7 +6,6 @@ Report a job, track its status and close it when the work is complete.
 
 A technician can report work. A supervisor or admin can assign and close it. Custom roles need the matching permissions.
 
-
 ## Before you start
 
 Know the equipment tag, the problem and how urgent it is. On **Work orders**, use **Search** or **Priority** to find a job before creating another.

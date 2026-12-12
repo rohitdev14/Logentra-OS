@@ -122,8 +122,9 @@ def test_committed_guide():
     guide = Guide(ROOT)
     assert set(guide.pages) == {f"{name}.md" for name in (*WORKFLOWS, *QUICK_STARTS, "README", "glossary")}
     assert not sync_output(ROOT / "site/guide", guide.build(), check=True)
-    for name in WORKFLOWS:
-        page = guide.pages[f"{name}.md"]
+    assert "13-failure-codes-and-reliability.md" in guide.published_pages
+    for name in (*WORKFLOWS, "13-failure-codes-and-reliability"):
+        page = guide.published_pages[f"{name}.md"]
         headings = re.findall(r"^## (.*)$", "\n".join(page.lines), re.M)
         assert headings in (HEADINGS, [*HEADINGS, "Not in the app yet"]), name
         assert any(line.startswith("Next: ") for line in page.lines), name
@@ -139,7 +140,8 @@ def test_labels_and_claims():
     ui = ROOT / "ui/src"
     server = ROOT / "logentra_server"
     sources = [*ui.glob("*.js"), ui / "shell.html", server / "qr_phone.py",
-               server / "routers/qr.py", server / "templates/qr_phone.html"]
+               server / "routers/qr.py", server / "templates/qr_phone.html",
+               *server.glob("modules/*/assets/*.js")]
     labels = unescape("\n".join(path.read_text(encoding="utf-8") for path in sources))
     unknown = []
     for path in sorted((ROOT / "docs/guide").glob("*.md")):

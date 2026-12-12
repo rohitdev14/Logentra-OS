@@ -135,6 +135,13 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | GET | `/api/records/{rid}/audit` | object | `record.audit`, `records.read`, scoped |
 | POST | `/api/records/{rid}/return` | object | `record.return`, `records.approve`, scoped |
 | POST | `/api/records/{rid}/submit` | object | `record.submit`, `records.write`, scoped |
+| GET | `/api/reliability/codes` | authenticated | `reliability.read`, scoped |
+| POST | `/api/reliability/codes` | authenticated | `reliability.manage`, unscoped |
+| POST | `/api/reliability/codes/starter` | authenticated | `reliability.manage`, unscoped |
+| DELETE | `/api/reliability/codes/{id}` | authenticated | `reliability.manage`, unscoped |
+| PATCH | `/api/reliability/codes/{id}` | authenticated | `reliability.manage`, unscoped |
+| GET | `/api/reliability/dimensions` | authenticated | `reliability.read`, scoped |
+| PATCH | `/api/reliability/dimensions/{key}` | authenticated | `reliability.manage`, unscoped |
 | GET | `/api/roles` | authenticated | `users.manage`, unscoped |
 | POST | `/api/roles` | authenticated | `users.manage`, unscoped |
 | DELETE | `/api/roles/{rid}` | object | `role.manage`, `users.manage`, unscoped |
@@ -210,7 +217,7 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | POST | `/api/work-orders/{wid}/attachments` | object | `work_order.add_attachment`, `workorders.create` or `workorders.assign`, scoped |
 | POST | `/api/work-orders/{wid}/comments` | object | `work_order.add_comment`, `workorders.create` or `workorders.assign` or `workorders.close`, scoped |
 | POST | `/api/work-orders/{wid}/labour` | object | `work_order.add_labour`, `workorders.create` or `workorders.assign`, scoped |
-| POST | `/api/work-orders/{wid}/transition` | object | `work_order.transition`, `workorders.create` or `workorders.assign` or `workorders.close`, scoped, assignment requires workorders.assign, closing requires workorders.close, changing the work type requires workorders.assign |
+| POST | `/api/work-orders/{wid}/transition` | object | `work_order.transition`, `workorders.create` or `workorders.assign` or `workorders.close`, scoped, assignment requires workorders.assign, closing requires workorders.close |
 | GET | `/apple-touch-icon.png` | public |  |
 | GET | `/docs` | public |  |
 | HEAD | `/docs` | public |  |
@@ -219,6 +226,8 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | GET | `/favicon.ico` | public |  |
 | GET | `/modules/pm_schedules` | public |  |
 | HEAD | `/modules/pm_schedules` | public |  |
+| GET | `/modules/reliability` | public |  |
+| HEAD | `/modules/reliability` | public |  |
 | GET | `/openapi.json` | public |  |
 | HEAD | `/openapi.json` | public |  |
 | POST | `/q/login` | public |  |

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Failure codes and reliability in the Logentra OS user guide.">
+<title>Failure codes and reliability | Logentra OS</title>
+<link rel="icon" href="../assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="mark" href="../">Logentra OS</a>
+  <nav aria-label="Main"><a href="./">User guide</a></nav>
+</header>
+<div class="guide-layout">
+<main id="main" tabindex="-1" class="guide-content">
+<h1 id="failure-codes-and-reliability">Failure codes and reliability</h1>
+<h2 id="who-this-is-for">Who this is for</h2>
+<p>Administrators can manage the installation-wide failure-code library. Supervisors and technicians can read it through the API.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Problem describes what was observed. Cause describes why it happened. Remedy describes what was done. Problem is marked required by default. Each dimension has its own list and code names are unique within that list.</p>
+<h2 id="steps">Steps</h2>
+<h3 id="load-the-starter-set">Load the starter set</h3>
+<p>Open Failure codes in Admin and select <strong>Load starter codes</strong>. The result shows how many codes were created and skipped. Existing codes keep their labels and active status.</p>
+<h3 id="organise-a-list">Organise a list</h3>
+<ol>
+<li>Choose a dimension.</li>
+<li>Select <strong>Add code</strong> and enter a code and label. A code becomes a group when you add a child and choose it as the <strong>Parent group</strong>. Groups contain one level of child codes.</li>
+<li>Enter an <strong>Equipment category</strong> if the code only applies to that category. Leave it blank for every category. The <strong>Category filter</strong> includes codes for the selected category and codes with no category.</li>
+<li>Use <strong>Edit dimension</strong> to rename the list or change its <strong>Required</strong> setting.</li>
+</ol>
+<h3 id="edit-or-deactivate-a-code">Edit or deactivate a code</h3>
+<p>Select <strong>Edit</strong> to change a label, category, parent, or sort order. Select <strong>Deactivate</strong> to keep a code in the library while making it unavailable for selection.</p>
+<h2 id="what-happens-next">What happens next</h2>
+<p>Active codes without children are selectable while their parent, if any, is active. The demo includes the starter library.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li>Code names and their dimensions are fixed after creation.</li>
+<li>Move or delete a group&#x27;s children before deleting the group.</li>
+</ul>
+<p>Next: <a href="glossary.html">Glossary</a> · <a href="index.html">Back to the guide</a></p>
+</main>
+<nav class="guide-nav" aria-label="Guide pages">
+<h2>Guide pages</h2>
+<ul>
+<li><a href="01-getting-started.html">Getting started</a></li>
+<li><a href="02-admin-setup.html">Admin setup</a></li>
+<li><a href="03-readings-and-logs.html">Readings and logs</a></li>
+<li><a href="04-qr-tags-and-phone-entry.html">QR tags and phone entry</a></li>
+<li><a href="05-shift-log-and-handover.html">Shift log and handover</a></li>
+<li><a href="06-work-orders.html">Work orders</a></li>
+<li><a href="07-records-and-punch-list.html">Records and punch list</a></li>
+<li><a href="08-approvals-and-audit-trail.html">Approvals and audit trail</a></li>
+<li><a href="09-documents-and-attachments.html">Documents and attachments</a></li>
+<li><a href="10-exports-api-and-connectors.html">Exports, API and connectors</a></li>
+<li><a href="11-pm-schedules.html">PM schedules</a></li>
+<li><a href="12-notifications.html">Notifications</a></li>
+<li><a href="13-failure-codes-and-reliability.html" aria-current="page">Failure codes and reliability</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="quick-start-admin.html">Admin quick start</a></li>
+<li><a href="quick-start-operator.html">Operator quick start</a></li>
+<li><a href="quick-start-shift-lead.html">Shift lead quick start</a></li>
+<li><a href="quick-start-supervisor.html">Supervisor quick start</a></li>
+</ul>
+</nav>
+</div>
+<footer><span>Logentra OS · MIT licence</span> · <a href="https://github.com/rohitdev14/Logentra-OS">GitHub</a></footer>
+</div>
+</body>
+</html>

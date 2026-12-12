@@ -24,6 +24,7 @@ Logentra OS is a logbook you run on your computer or site server. You use it to 
 
 11. [PM schedules](11-pm-schedules.md)
 12. [Notifications](12-notifications.md)
+13. [Failure codes and reliability](13-failure-codes-and-reliability.md)
 
 [Glossary](glossary.md)
 

@@ -1420,7 +1420,6 @@ def test_notification_inbox_bell_and_mobile(tmp_path, unused_tcp_port, live_url)
         server.should_exit = True
 
 
-
 def test_work_order_extension_panel_keyboard_and_blocked_save(tmp_path, unused_tcp_port):
     if os.environ.get("PLAYWRIGHT_SKIP") == "1":
         pytest.skip("PLAYWRIGHT_SKIP=1")
@@ -1473,6 +1472,70 @@ def test_work_order_extension_panel_keyboard_and_blocked_save(tmp_path, unused_t
             page.get_by_text("Service P-101", exact=True).click()
             expect(page.get_by_role("tablist", name="Work order")).to_have_count(0)
             expect(page.locator("#wo-d-type")).to_have_value("preventive")
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
+def test_reliability_admin_library_on_mobile(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(tmp_path / "reliability.db", unused_tcp_port, role="web", auth_mode="users",
+                           bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-pass")
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            token = api.post("/api/auth/login", json={"username": "admin", "password": "northbrook-pass"}).json()["token"]
+            response = api.post("/api/users", headers={"Authorization": f"Bearer {token}"},
+                                json={"username": "lead", "role": "supervisor", "password": "northbrook-pass"})
+            assert response.status_code == 201, response.text
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.goto(url)
+
+            def sign_in(name):
+                page.locator("#login-user").fill(name)
+                page.locator("#login-pass").fill("northbrook-pass")
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                expect(page.locator("#login-gate")).to_be_hidden()
+
+            sign_in("admin")
+            page.get_by_role("button", name="Failure codes", exact=True).click()
+            library = page.locator("[data-rel-library]")
+            expect(library.get_by_role("button", name="Problem")).to_have_attribute("aria-pressed", "true")
+            page.set_viewport_size({"width": 390, "height": 844})
+            starter = library.get_by_role("button", name="Load starter codes")
+            starter.focus()
+            page.keyboard.press("Enter")
+            expect(library.get_by_role("status")).to_have_text("Created 32, skipped 0.")
+            library.get_by_role("button", name="Add code").click()
+            library.get_by_label("Code", exact=True).fill("PUMP_GROUP")
+            library.get_by_label("Label", exact=True).fill("Pump checks")
+            library.get_by_role("button", name="Save", exact=True).click()
+            expect(library.locator('[data-rel-code="PUMP_GROUP"]')).to_be_visible()
+            library.get_by_role("button", name="Add code").click()
+            library.get_by_label("Code", exact=True).fill("SEAL_CHECK")
+            library.get_by_label("Label", exact=True).fill("Seal check")
+            library.get_by_label("Parent group").select_option(label="PUMP_GROUP · Pump checks")
+            library.get_by_role("button", name="Save", exact=True).click()
+            child = library.locator('[data-rel-code="SEAL_CHECK"]')
+            expect(child).to_be_visible()
+            child.get_by_role("button", name="Deactivate").click()
+            expect(child.get_by_text("Unavailable for selection · Inactive")).to_be_visible()
+            page.once("dialog", lambda message: message.accept())
+            child.get_by_role("button", name="Delete").click()
+            expect(child).to_have_count(0)
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.locator("#logout-btn").click()
+            sign_in("lead")
+            expect(page.get_by_role("button", name="PM schedules", exact=True)).to_be_visible()
+            expect(page.get_by_role("button", name="Failure codes", exact=True)).to_have_count(0)
             browser.close()
     finally:
         server.should_exit = True

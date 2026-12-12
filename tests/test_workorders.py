@@ -88,3 +88,8 @@ def test_auto_work_order_from_oor(client: TestClient):
     listed = client.get("/api/work-orders?equipment_id=eq_auto&page=1").json()
     assert listed["total"] == 1
 
+
+
+def test_empty_work_type_filter_is_ignored(client):
+    assert client.post("/api/work-orders", json={"title": "Inspect P-101"}).status_code == 201
+    assert client.get("/api/work-orders?work_type=").json() == client.get("/api/work-orders").json()

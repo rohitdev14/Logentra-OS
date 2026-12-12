@@ -83,6 +83,7 @@ def test_demo_database_and_attachments_are_isolated(config_path, monkeypatch, tm
             assert any(item["tag"] == "P-101" for item in bootstrap["equipment"])
             orders = client.get("/api/work-orders").json()["items"]
             assert any(order["source"] == "demo" and order["work_type"] == "corrective" for order in orders)
+            assert len(client.get("/api/reliability/codes").json()["codes"]) == 32
             assert "Demo data — fictional" in client.get("/").text
 
             with app.state.SessionLocal.begin() as db:

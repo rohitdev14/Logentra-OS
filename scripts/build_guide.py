@@ -16,7 +16,7 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 # Published module guides are built with the core guide without importing the app.
-HOSTED_MODULE_GUIDES = ("11-pm-schedules.md",)
+HOSTED_MODULE_GUIDES = ("11-pm-schedules.md", "13-failure-codes-and-reliability.md")
 HEADING = re.compile(r"(#{1,3}) (\S.*)")
 FENCE = re.compile(r"```[a-zA-Z0-9_-]*")
 IMAGE = re.compile(r"!\[([^\[\]]+)\]\((images/[a-z0-9-]+\.png)\)")

@@ -170,7 +170,7 @@ def list_work_orders(
         query = query.filter(WorkOrder.status == _norm_status(status, status))
     if priority:
         query = query.filter(WorkOrder.priority == _norm_priority(priority, priority))
-    if work_type is not None:
+    if work_type:
         query = query.filter(WorkOrder.work_type == _norm_work_type(work_type))
     if assignee_id:
         query = query.filter(WorkOrder.assignee_id == assignee_id)

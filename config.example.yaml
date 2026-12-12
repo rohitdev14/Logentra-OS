@@ -84,9 +84,9 @@ mqtt:
 #     events: [out_of_range]
 #     secret: ""
 
-# PM schedules are enabled when the module list is omitted. An explicit list replaces
+# PM schedules and reliability are enabled when the module list is omitted. An explicit list replaces
 # the defaults. Use enabled: [] (or an empty LOGENTRA_MODULES) for a core-only install.
 # Enable only packages you trust to run in the server process.
 # modules:
-#   enabled: [pm_schedules]
+#   enabled: [pm_schedules, reliability]
 #   search_paths: []
