@@ -5,6 +5,7 @@ from pathlib import Path
 from logentra_server.modules import ModuleManifest, NavSlot
 from logentra_server.route_policies import authenticated
 
+from .failures import EXTENSION
 from .models import RelBase
 from .router import build_router
 from .starter import seed_demo
@@ -17,7 +18,6 @@ MANIFEST = ModuleManifest(
     name="reliability",
     title="Reliability",
     permissions=(READ, RECORD, MANAGE),
-    # Record permission is reserved for the later work-order workflow.
     role_grants={"supervisor": (READ, RECORD), "technician": (READ, RECORD)},
     router_factory=build_router,
     route_policies={
@@ -28,7 +28,12 @@ MANIFEST = ModuleManifest(
         ("PATCH", PREFIX + "/codes/{id}"): authenticated(MANAGE, scoped=False),
         ("DELETE", PREFIX + "/codes/{id}"): authenticated(MANAGE, scoped=False),
         ("POST", PREFIX + "/codes/starter"): authenticated(MANAGE, scoped=False),
+        ("GET", PREFIX + "/work-orders/{wid}"): authenticated(READ),
+        ("PUT", PREFIX + "/work-orders/{wid}"): authenticated(RECORD),
+        ("GET", PREFIX + "/settings"): authenticated(READ),
+        ("PATCH", PREFIX + "/settings"): authenticated(MANAGE, scoped=False),
     },
+    work_order_extensions=(EXTENSION,),
     metadata=RelBase.metadata,
     versions_path=ROOT / "versions",
     seed_demo=seed_demo,

@@ -25,6 +25,14 @@ Open Failure codes in Admin and select **Load starter codes**. The result shows 
 
 Select **Edit** to change a label, category, parent, or sort order. Select **Deactivate** to keep a code in the library while making it unavailable for selection.
 
+### Record failure details on a work order
+
+Open the **Failure** tab on a corrective work order linked to equipment. Answer **Did the equipment stop or lose its function?** and, if you answer Yes, choose up to one code in each list. Enter failure and restoration times in UTC if they differ from the work-order times. A blank failure time uses the order’s creation time. A blank restoration time uses completion once the order is done or closed. The default restoration time clears when you reopen the order and follows its next completion. Add a note if needed and select **Save failure details**.
+
+### Configure close-out
+
+In Admin, open Failure codes and find **Close-out**. Leave **Require failure details** Off to make the Failure tab optional. We recommend **At completion** when your team is ready to require an answer. At closure applies the check when someone closes the order instead. A Yes answer also needs a code in each active required list. Set **Tracking start (UTC)** to record when the installation began collecting failure details.
+
 ## What happens next
 
 Active codes without children are selectable while their parent, if any, is active. The demo includes the starter library.

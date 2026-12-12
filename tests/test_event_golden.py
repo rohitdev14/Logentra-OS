@@ -27,6 +27,13 @@ class FixedClock(datetime):
 
 
 @pytest.fixture
+def settings(settings):
+    # Pin the pre-extension contract. Module webhook payloads have their own tests.
+    settings.modules.enabled = ["pm_schedules"]
+    return settings
+
+
+@pytest.fixture
 def fixed_workers(monkeypatch):
     monkeypatch.setattr(events.DeliveryWorker, "start", lambda self: None)
     monkeypatch.setattr(handovers.EscalationWorker, "start", lambda self: None)

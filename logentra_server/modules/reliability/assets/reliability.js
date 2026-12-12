@@ -29,9 +29,46 @@
     root.querySelector("datalist").replaceChildren(...Array.from(categories).sort().map(value => option(value, value)));
   }
 
+  function utcValue(value) {
+    return value ? value.replace(/Z$/, "") : "";
+  }
+
+  async function bindCloseOut(root) {
+    const form = root.querySelector("[data-close-out]");
+    const status = form.querySelector("[role=status]");
+    const error = form.querySelector("[role=alert]");
+    function show(settings) {
+      form.elements.require_at.value = settings.require_at;
+      form.elements.tracking_start.value = utcValue(settings.tracking_start);
+    }
+    async function save(body) {
+      const buttons = [...form.querySelectorAll("button")];
+      buttons.forEach(button => { button.disabled = true; });
+      error.textContent = "";
+      try {
+        show(await request("PATCH", "/settings", body));
+        status.textContent = "Close-out settings saved.";
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    }
+    try {
+      show(await request("GET", "/settings"));
+      form.onsubmit = event => {
+        event.preventDefault();
+        save({require_at: form.elements.require_at.value, tracking_start: form.elements.tracking_start.value + "Z"});
+      };
+      form.querySelector("[data-require-done]").onclick = () => save({require_at: "done"});
+    } catch (failure) {
+      error.textContent = failure.message;
+    }
+  }
+
   function mount(root) {
     const admin = window.LogentraAdmin;
-    const status = root.querySelector("[role=status]");
+    const status = root.querySelector("[data-library-status]");
     const failure = root.querySelector("[role=alert]");
     const tabs = root.querySelector("[data-dimensions]");
     const list = root.querySelector("[data-codes]");
@@ -145,7 +182,7 @@
         <label class="fld"><span>Label</span><input name="label" maxlength="80" required></label>
         <label class="fld"><span>Equipment category</span><input name="category" list="rel-categories" maxlength="80"></label>
         <label class="fld"><span>Parent group</span><select name="parent"></select></label>
-        <label class="fld"><span>Sort order</span><input name="sort_order" type="number"></label>`, async data => {
+        <label class="fld"><span>Sort order</span><input name="sort_order" type="number" min="0" max="9999"></label>`, async data => {
         const body = {label: data.label, equipment_category: data.category, parent_id: data.parent || null};
         if (data.sort_order !== "") body.sort_order = Number(data.sort_order);
         const path = code ? "/codes/" + encodeURIComponent(code.id) : "/codes";
@@ -190,6 +227,7 @@
     });
     category.onchange = () => run(paint);
     fillCategories(root);
+    bindCloseOut(root);
     run(refresh);
   }
 
@@ -209,11 +247,138 @@
         <button class="btn" type="button" data-settings>Edit dimension</button>
         <button class="btn" type="button" data-starter>Load starter codes</button>
       </div>
-      <p role="status"></p><p role="alert"></p>
+      <p role="status" data-library-status></p><p role="alert"></p>
       <div data-editor></div>
       <label class="fld"><span>Category filter</span><input data-category list="rel-categories"></label>
       <datalist id="rel-categories"></datalist>
       <div data-codes></div>
+      <section class="card">
+        <h3>Close-out</h3>
+        <form class="admin-form" data-close-out>
+          <div class="form-grid">
+            <label class="fld"><span>Require failure details</span>
+              <select name="require_at"><option value="off">Off</option><option value="done">At completion</option>
+                <option value="closed">At closure</option></select>
+            </label>
+            <label class="fld"><span>Tracking start (UTC)</span>
+              <input type="datetime-local" name="tracking_start" step="1" required>
+            </label>
+          </div>
+          <p class="tiny">Tracking start records when the installation began collecting failure details.</p>
+          <button class="btn btn-primary" type="submit">Save close-out settings</button>
+          <button class="btn" type="button" data-require-done>Require at completion</button>
+          <p role="status"></p><p role="alert"></p>
+        </form>
+      </section>
     </section>`;
+  });
+  window.LogentraModules.registerWorkOrderPanel("reliability.failure", {
+    render(_order, ctx) {
+      const requirements = ctx.requirements.length
+        ? `<ul class="wo-requirements">${ctx.requirements.map(item => `<li>${ctx.esc(item.message)}</li>`).join("")}</ul>`
+        : "";
+      return `<section class="card" data-failure-details><h3>Failure details</h3>${requirements}
+        <p role="status">Loading failure details…</p><p role="alert" data-failure-error></p><div data-failure-form></div>
+      </section>`;
+    },
+
+    async bind(root, order, ctx) {
+      const section = root.querySelector("[data-failure-details]");
+      if (!section || section.dataset.bound) return;
+      section.dataset.bound = "true";
+      const status = section.querySelector("[role=status]");
+      const error = section.querySelector("[data-failure-error]");
+      const path = "/work-orders/" + encodeURIComponent(order.id);
+      try {
+        const record = await request("GET", path);
+        const category = record.equipment_category || "";
+        const {codes} = await request("GET", "/codes?active=true&category=" + encodeURIComponent(category));
+        if (!section.isConnected) return;
+        const host = section.querySelector("[data-failure-form]");
+        host.innerHTML = window.LogentraAdmin.form(`
+          <label class="fld"><span>Did the equipment stop or lose its function?</span>
+            <select name="answer"><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option></select>
+          </label>
+          <label class="fld"><span>Failed at (UTC)</span><input name="failed_at" type="datetime-local" step="any">
+            <small data-failed-default></small></label>
+          <label class="fld"><span>Restored at (UTC)</span><input name="restored_at" type="datetime-local" step="any">
+            <small data-restored-default></small></label>
+          <div data-failure-codes></div>
+          <label class="fld"><span>Note</span><textarea name="note" maxlength="2000"></textarea></label>`, "Save failure details");
+        const form = host.querySelector("form");
+        const fields = form.elements;
+        fields.answer.value = record.is_failure === true ? "yes" : record.is_failure === false ? "no" : "";
+        fields.failed_at.value = utcValue(record.failed_at);
+        fields.restored_at.value = utcValue(record.restored_at);
+        fields.note.value = record.note || "";
+        const defaultHint = value => "Resolved time: " + (value || "—");
+        form.querySelector("[data-failed-default]").textContent = defaultHint(record.failed_at_effective);
+        form.querySelector("[data-restored-default]").textContent = defaultHint(record.restored_at_effective);
+        const selects = new Map();
+        for (const dimension of record.dimensions.filter(item => item.active)) {
+          const label = node("label");
+          label.className = "fld";
+          const select = node("select");
+          const saved = record.codes[dimension.key];
+          select.append(option("No code selected", ""));
+          const groups = new Map();
+          const candidates = codes.filter(item => item.dimension_key === dimension.key && item.selectable &&
+            (category || !item.equipment_category));
+          for (const code of candidates) {
+            const choice = option(code.code + " · " + code.label, code.id);
+            if (!code.parent_id) {
+              select.append(choice);
+              continue;
+            }
+            if (!groups.has(code.parent_id)) {
+              const group = node("optgroup");
+              group.label = codes.find(item => item.id === code.parent_id)?.label || "Group";
+              groups.set(code.parent_id, group);
+              select.append(group);
+            }
+            groups.get(code.parent_id).append(choice);
+          }
+          if (saved && !candidates.some(item => item.id === saved.id)) {
+            select.append(option(saved.code + " · " + saved.label + " (saved)", saved.id));
+          }
+          select.value = saved?.id || "";
+          label.append(node("span", dimension.label + (dimension.required ? " (required at close-out)" : "")), select);
+          form.querySelector("[data-failure-codes]").append(label);
+          selects.set(dimension.key, select);
+        }
+        const editable = ctx.can("reliability.record") && (ctx.can("workorders.create") || ctx.can("workorders.assign"));
+        fields.answer.disabled = fields.failed_at.disabled = fields.restored_at.disabled = fields.note.disabled = !editable;
+        const toggleCodes = () => selects.forEach(select => { select.disabled = !editable || fields.answer.value !== "yes"; });
+        fields.answer.onchange = toggleCodes;
+        toggleCodes();
+        const submit = form.querySelector("button");
+        submit.hidden = !editable;
+        status.textContent = "";
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (!editable || submit.disabled) return;
+          submit.disabled = true;
+          error.textContent = "";
+          try {
+            const answer = fields.answer.value;
+            const iso = field => field.value ? field.value + "Z" : null;
+            await request("PUT", path, {
+              is_failure: answer ? answer === "yes" : null,
+              failed_at: iso(fields.failed_at), restored_at: iso(fields.restored_at),
+              codes: answer === "yes" ? Object.fromEntries([...selects].map(([key, select]) => [key, select.value || null])) : {},
+              note: fields.note.value,
+            });
+            await ctx.reload();
+          } catch (failure) {
+            error.textContent = failure.message;
+          } finally {
+            submit.disabled = false;
+          }
+        };
+      } catch (failure) {
+        status.textContent = "";
+        error.textContent = failure.message;
+      }
+    },
   });
 })();

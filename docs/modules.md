@@ -13,7 +13,11 @@ packages and rejects unknown names and ambiguous package locations.
 Export a `MANIFEST` using `logentra_server.modules.ModuleManifest` from the
 package's `__init__.py`. The registry is process-wide. Use a single module
 configuration per server process and configure web, worker and migration commands
-consistently. Tests can use `modules.use_modules(settings)` to restore the previous
+consistently. After applying migrations for `pm_schedules` or `reliability`,
+keep the module enabled for that database. Removing it makes revision checking
+raise `MigrationRequired` and leaves the migration command unable to locate the
+applied revision. Re-enable the module in the same configuration for both the
+server and migration command to recover. Tests can use `modules.use_modules(settings)` to restore the previous
 configuration at exit.
 
 - Declare permissions and optional `role_grants` by built-in role. Admin receives
@@ -137,4 +141,8 @@ Set `ModuleManifest.work_order_extensions` to a tuple of `WorkOrderExtension` de
 
 ## Reliability
 
-The bundled `reliability` module owns the installation-wide failure-code library. It ships with Problem, Cause and Remedy dimensions. Use `/api/reliability/dimensions`, `/api/reliability/codes` and `/api/reliability/codes/starter` to read the library, manage dimensions and codes, or load the starter set. Supervisors and technicians receive `reliability.read` and `reliability.record`. Library writes require installation-wide `reliability.manage` access. The current library API uses the read and manage permissions.
+The bundled `reliability` module owns the installation-wide failure-code library. It ships with Problem, Cause and Remedy dimensions. Use `/api/reliability/dimensions`, `/api/reliability/codes` and `/api/reliability/codes/starter` to read the library, manage dimensions and codes, or load the starter set. Supervisors and technicians receive `reliability.read` and `reliability.record`. Library writes require installation-wide `reliability.manage` access. The Failure extension adds a tab to corrective work orders with equipment.
+Read the full record at `GET /api/reliability/work-orders/{wid}`. Write it with
+`PUT` on the same path using `reliability.record` and an existing work-order edit
+permission. `/api/reliability/settings` exposes `require_at` and `tracking_start`
+for readers and permits installation-wide managers to change them.

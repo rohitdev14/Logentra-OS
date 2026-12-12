@@ -1,9 +1,11 @@
 """Endpoints for the failure-code library."""
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
 
-from . import service, starter
+from logentra_server import authz
+
+from . import failures, service, starter
 
 
 class Patch(BaseModel):
@@ -11,6 +13,8 @@ class Patch(BaseModel):
 
     @model_validator(mode="after")
     def nonnullable_fields(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field")
         for key in self.model_fields_set - {"parent_id", "equipment_category"}:
             if getattr(self, key) is None:
                 raise ValueError(f"{key} cannot be null")
@@ -21,14 +25,14 @@ class DimensionChange(Patch):
     label: str | None = None
     required: bool | None = None
     active: bool | None = None
-    sort_order: int | None = None
+    sort_order: int | None = Field(None, ge=0, le=9999)
 
 
 class CodeChange(Patch):
     label: str | None = None
     equipment_category: str | None = None
     active: bool | None = None
-    sort_order: int | None = None
+    sort_order: int | None = Field(None, ge=0, le=9999)
     parent_id: str | None = None
 
 
@@ -36,6 +40,22 @@ class CodeCreate(CodeChange):
     label: str
     dimension_key: str
     code: str
+
+
+class FailureReplace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_failure: bool | None = None
+    failed_at: str | None = None
+    restored_at: str | None = None
+    codes: dict[str, str | None] = Field(default_factory=dict)
+    note: str | None = Field(None, max_length=2000)
+
+
+SettingsChange = create_model(
+    "ReliabilitySettingsChange", __base__=Patch,
+    **{key: (str | None, None) for key in failures.SETTING_VALIDATORS},
+)
 
 
 def build_router(get_db, get_principal, settings, storage):
@@ -81,6 +101,29 @@ def build_router(get_db, get_principal, settings, storage):
     @router.post("/codes/starter")
     def load_starter(db=session, identity=principal):
         result = starter.load_starter(db, identity.actor, identity.user_id)
+        db.commit()
+        return result
+
+    @router.get("/work-orders/{wid}")
+    def get_failure(wid: str, db=session, identity=principal):
+        order = authz.require_object(db, identity, "work_order", wid, "access")
+        return failures.detail(db, order)
+
+    @router.put("/work-orders/{wid}")
+    def put_failure(wid: str, body: FailureReplace, db=session, identity=principal):
+        order = authz.require_object(db, identity, "work_order", wid, "edit")
+        authz.require_work_order_edit(identity)
+        result = failures.save(db, order, body.model_dump(), identity.actor, identity.user_id, principal=identity)
+        db.commit()
+        return result
+
+    @router.get("/settings")
+    def get_settings(db=session):
+        return failures.settings(db)
+
+    @router.patch("/settings")
+    def patch_settings(body: SettingsChange, db=session, identity=principal):
+        result = failures.update_settings(db, body.model_dump(exclude_unset=True), identity.actor, identity.user_id)
         db.commit()
         return result
 

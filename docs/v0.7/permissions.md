@@ -142,6 +142,10 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | PATCH | `/api/reliability/codes/{id}` | authenticated | `reliability.manage`, unscoped |
 | GET | `/api/reliability/dimensions` | authenticated | `reliability.read`, scoped |
 | PATCH | `/api/reliability/dimensions/{key}` | authenticated | `reliability.manage`, unscoped |
+| GET | `/api/reliability/settings` | authenticated | `reliability.read`, scoped |
+| PATCH | `/api/reliability/settings` | authenticated | `reliability.manage`, unscoped |
+| GET | `/api/reliability/work-orders/{wid}` | authenticated | `reliability.read`, scoped |
+| PUT | `/api/reliability/work-orders/{wid}` | authenticated | `reliability.record`, scoped |
 | GET | `/api/roles` | authenticated | `users.manage`, unscoped |
 | POST | `/api/roles` | authenticated | `users.manage`, unscoped |
 | DELETE | `/api/roles/{rid}` | object | `role.manage`, `users.manage`, unscoped |

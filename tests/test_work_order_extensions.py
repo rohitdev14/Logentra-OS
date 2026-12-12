@@ -86,6 +86,7 @@ def test_guard_stages_no_update_and_webhooks_include_payload(extended):
 
 def test_types_create_patch_filter_and_default(settings):
     settings.role = "web"
+    settings.modules.enabled = []
     with browser(create_app(settings)) as client:
         assert client.get("/api/bootstrap").json()["workOrderPanels"] == []
         order = create(client)

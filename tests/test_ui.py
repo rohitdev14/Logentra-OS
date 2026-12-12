@@ -1512,7 +1512,7 @@ def test_reliability_admin_library_on_mobile(tmp_path, unused_tcp_port):
             starter = library.get_by_role("button", name="Load starter codes")
             starter.focus()
             page.keyboard.press("Enter")
-            expect(library.get_by_role("status")).to_have_text("Created 32, skipped 0.")
+            expect(library.locator("[data-library-status]")).to_have_text("Created 32, skipped 0.")
             library.get_by_role("button", name="Add code").click()
             library.get_by_label("Code", exact=True).fill("PUMP_GROUP")
             library.get_by_label("Label", exact=True).fill("Pump checks")
@@ -1536,6 +1536,83 @@ def test_reliability_admin_library_on_mobile(tmp_path, unused_tcp_port):
             sign_in("lead")
             expect(page.get_by_role("button", name="PM schedules", exact=True)).to_be_visible()
             expect(page.get_by_role("button", name="Failure codes", exact=True)).to_have_count(0)
+            browser.close()
+    finally:
+        server.should_exit = True
+
+
+def test_reliability_failure_tab_and_close_out(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(tmp_path / "failure.db", unused_tcp_port, role="web", auth_mode="users",
+                           bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-pass")
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            def headers(name):
+                token = api.post("/api/auth/login", json={"username": name, "password": "northbrook-pass"}).json()["token"]
+                return {"Authorization": f"Bearer {token}"}
+
+            admin = headers("admin")
+            assert api.post("/api/users", headers=admin, json={
+                "username": "operator", "password": "northbrook-pass", "role": "technician",
+            }).status_code == 201
+            machine = api.post("/api/equipment", headers=admin, json={"tag": "P-101"}).json()
+            assert api.post("/api/reliability/codes", headers=admin, json={
+                "dimension_key": "problem", "code": "LEAK", "label": "Seal leak",
+            }).status_code == 201
+            assert api.post("/api/work-orders", headers=headers("operator"), json={
+                "title": "Inspect P-101", "equipment_id": machine["id"],
+            }).status_code == 201
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.goto(url)
+
+            def sign_in(name):
+                page.locator("#login-user").fill(name)
+                page.locator("#login-pass").fill("northbrook-pass")
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                expect(page.locator("#login-gate")).to_be_hidden()
+
+            sign_in("admin")
+            page.get_by_role("button", name="Failure codes", exact=True).click()
+            expect(page.get_by_label("Require failure details")).to_have_value("off")
+            page.get_by_role("button", name="Require at completion", exact=True).click()
+            expect(page.get_by_label("Require failure details")).to_have_value("done")
+            page.locator("#logout-btn").click()
+            sign_in("operator")
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.goto(url + "/?view=workorders")
+            page.get_by_text("Inspect P-101", exact=True).click()
+            page.locator("#wo-d-status").select_option("done")
+            page.get_by_role("button", name="Save changes").click()
+            tabs = page.get_by_role("tablist", name="Work order")
+            failure = tabs.get_by_role("tab", name="Failure")
+            expect(failure).to_have_attribute("aria-selected", "true")
+            expect(page.locator(".wo-requirements[role=alert]")).to_contain_text("Record whether the equipment stopped")
+            section = page.locator("[data-failure-details]")
+            section.get_by_label("Did the equipment stop or lose its function?").select_option("yes")
+            section.get_by_label("Problem (required at close-out)").select_option(label="LEAK · Seal leak")
+            section.get_by_label("Note", exact=True).fill("Fictional seal check")
+            submit = section.get_by_role("button", name="Save failure details")
+            submit.focus()
+            with page.expect_response(lambda response: response.request.method == "PUT"
+                                      and "/api/reliability/work-orders/" in response.url) as saved:
+                page.keyboard.press("Enter")
+            assert saved.value.status == 200
+            expect(section.get_by_label("Note", exact=True)).to_have_value("Fictional seal check")
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            tabs.get_by_role("tab", name="Details").click()
+            page.locator("#wo-d-status").select_option("done")
+            page.get_by_role("button", name="Save changes").click()
+            expect(page.get_by_text("Comments", exact=True)).to_be_visible()
+            expect(page.locator(".wo-requirements[role=alert]")).to_have_count(0)
             browser.close()
     finally:
         server.should_exit = True

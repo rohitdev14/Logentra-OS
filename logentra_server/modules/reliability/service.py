@@ -9,7 +9,7 @@ from sqlalchemy.orm import aliased
 from logentra_server import service as core
 from logentra_server.utils import uid, utcnow_iso
 
-from .models import Code, Dimension
+from .models import Code, Dimension, FailureCode
 
 
 def audit(db, action, kind, identifier, actor, user_id, detail=None):
@@ -124,7 +124,7 @@ def create_code(db, values, actor, user_id, *, starter=False):
     position = values.get("sort_order")
     if position is None:
         last = db.query(func.max(Code.sort_order)).filter_by(dimension_key=dimension, parent_id=parent_id).scalar()
-        position = last + 1 if last is not None else 0
+        position = max(0, min(last + 1, 9999)) if last is not None else 0
     now = utcnow_iso()
     row = Code(id=uid("rel"), dimension_key=dimension, parent_id=parent_id, code=code,
                label=_label(values["label"]), equipment_category=_category(values.get("equipment_category")),
@@ -159,8 +159,8 @@ def update_code(db, identifier, values, actor, user_id):
 
 
 def code_usage(db, code_id) -> int:
-    """The failure-record module will count references here."""
-    return 0
+    """Count saved failure records that reference this code."""
+    return db.query(func.count()).select_from(FailureCode).filter_by(code_id=code_id).scalar()
 
 
 def delete_code(db, identifier, actor, user_id):

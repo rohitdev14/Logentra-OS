@@ -1,7 +1,9 @@
 """Generic starter codes for a new library or the fictional demo."""
 
-from . import service
-from .models import Code
+from logentra_server.models import WorkOrder
+
+from . import failures, service
+from .models import Code, Failure
 
 STARTERS = {
     "problem": (
@@ -56,4 +58,22 @@ def load_starter(db, actor="system", user_id=None):
 
 
 def seed_demo(context):
-    load_starter(context.db, context.actor, context.user_id)
+    db = context.db
+    load_starter(db, context.actor, context.user_id)
+    samples = {
+        "AHU-12 belt replacement close-out, photos filed": ("problem", "cause", "remedy"),
+        "TK-03 level transmitter calibration accepted": (),
+    }
+    codes = {"problem": "NOISE", "cause": "WEAR", "remedy": "REPLACED_PART"}
+    for order in db.query(WorkOrder).filter(WorkOrder.source == "demo", WorkOrder.title.in_(samples)):
+        if failures.applies(order) and db.get(Failure, order.id) is None:
+            dimensions = samples[order.title]
+            category = (failures.equipment_category(db, order) or "").strip()
+            active = {row["key"] for row in service.dimensions(db) if row["active"]}
+            picks = {row["dimension_key"]: row["id"] for row in service.list_codes(db, category=category)
+                     if row["dimension_key"] in dimensions and row["dimension_key"] in active
+                     and row["selectable"] and (category or not row["equipment_category"])
+                     and row["code"] == codes[row["dimension_key"]]}
+            failures.save(db, order, {"is_failure": bool(dimensions), "failed_at": None, "restored_at": None,
+                                      "codes": picks, "note": None},
+                          context.actor, context.user_id, quiet=True)

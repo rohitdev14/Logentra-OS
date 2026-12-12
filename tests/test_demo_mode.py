@@ -84,6 +84,11 @@ def test_demo_database_and_attachments_are_isolated(config_path, monkeypatch, tm
             orders = client.get("/api/work-orders").json()["items"]
             assert any(order["source"] == "demo" and order["work_type"] == "corrective" for order in orders)
             assert len(client.get("/api/reliability/codes").json()["codes"]) == 32
+            details = {row["title"]: client.get("/api/reliability/work-orders/" + row["id"]).json()
+                       for row in orders if row["title"].startswith(("AHU-12 belt replacement", "TK-03 level transmitter"))}
+            yes = details["AHU-12 belt replacement close-out, photos filed"]
+            assert yes["is_failure"] and {row["code"] for row in yes["codes"].values()} == {"NOISE", "WEAR", "REPLACED_PART"}
+            assert details["TK-03 level transmitter calibration accepted"]["is_failure"] is False
             assert "Demo data — fictional" in client.get("/").text
 
             with app.state.SessionLocal.begin() as db:

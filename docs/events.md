@@ -38,6 +38,7 @@ An attempt to enter a ninth nested publish raises `RuntimeError`. A publish's
 | `HandoverEscalated` | `handover.escalated` | Handover identifiers, escalation role and reason | Notification processing or sign-off without an incoming roster |
 | `PMDue` | — | PM plan and occurrence facts | Calendar or meter work order opens |
 | `PMOverdue` | — | PM plan and occurrence facts | An open calendar occurrence passes its site-local due date |
+| `FailureRecorded` | — | Work order, equipment, and effective failure time | A failure record changes to Yes |
 
 Changing the assignee on an existing order also emits `workorder.updated`. A patch that closes the order emits `workorder.closed` instead. The PM module events have no webhook name.
 
@@ -74,3 +75,10 @@ Their handlers use the same synchronous, in-transaction dispatch.
 The PM module subscribes to `ReadingsRecorded` for meter plans. See [Extension modules](modules.md).
 
 A work-order webhook body includes `work_type` in the `work_order` object. If enabled modules contribute applicable payloads, that object also includes `extensions`, keyed by extension ID. Both fields are additive.
+
+
+With Reliability enabled, applicable work-order webhooks include
+`extensions["reliability.failure"]` with the answer, timestamps, and selected
+codes. The note stays in the scoped failure-record API. If close-out is enabled,
+a blocked work-order status change returns HTTP 409 with requirements naming
+the Failure panel.

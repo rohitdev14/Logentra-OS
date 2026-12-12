@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added a Failure tab on corrective work orders with equipment, with optional close-out requirements and delete protection for used failure codes.
+
 - Added the failure-code library with Problem, Cause, and Remedy lists, an Admin screen, and optional starter codes.
 
 - Added a work type to work orders and an extension point that lets modules add close-out requirements, data and a tab to a work order.
