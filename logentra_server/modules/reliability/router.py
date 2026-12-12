@@ -1,14 +1,16 @@
 """Endpoints for the failure-code library."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
 
 from logentra_server import authz
 from logentra_server.pagination import page_result
 
 from . import failures, reports, service, starter
+from .models import Dimension
 
 Group = Literal["equipment", "category", "area", "site", "month"]
 
@@ -20,7 +22,7 @@ class Patch(BaseModel):
     def nonnullable_fields(self):
         if not self.model_fields_set:
             raise ValueError("Provide at least one field")
-        for key in self.model_fields_set - {"parent_id", "equipment_category"}:
+        for key in self.model_fields_set - {"parent_id", "equipment_category", *failures.REPEAT_DEFAULTS}:
             if getattr(self, key) is None:
                 raise ValueError(f"{key} cannot be null")
         return self
@@ -59,7 +61,8 @@ class FailureReplace(BaseModel):
 
 SettingsChange = create_model(
     "ReliabilitySettingsChange", __base__=Patch,
-    **{key: (str | None, None) for key in failures.SETTING_VALIDATORS},
+    **{key: (Any if key in failures.REPEAT_DEFAULTS else str | None, None)
+       for key in failures.SETTING_VALIDATORS},
 )
 
 
@@ -81,7 +84,9 @@ def build_router(get_db, get_principal, settings, storage):
         return selected.measures(group_by)
 
     @router.get("/pareto")
-    def pareto(dimension: str = "problem", by: Literal["count", "downtime"] = "count", selected=data):
+    def pareto(dimension: str = "problem", by: Literal["count", "downtime"] = "count", selected=data, db=session):
+        if db.get(Dimension, dimension) is None:
+            raise HTTPException(400, "Unknown failure dimension")
         return reports.pareto(selected, dimension, by)
 
     @router.get("/failures")

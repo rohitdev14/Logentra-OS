@@ -48,6 +48,11 @@
 <p>Choose a <strong>Dimension</strong> and use <strong>Rank by</strong> to sort codes by count or downtime. Uncoded shows failures without a code in the selected dimension. Pareto downtime sums individual outages, so its total can exceed merged downtime in Summary.</p>
 <h3 id="export-csv-files">Export CSV files</h3>
 <p>Use <strong>Export CSV (metrics)</strong> for the selected grouping or <strong>Export CSV (failures)</strong> for the matching events and codes. The failures export includes UTC and site-local times. The screen reports when the file reaches the 50,000-row export cap.</p>
+<h3 id="set-up-repeat-failure-notices">Set up repeat-failure notices</h3>
+<p>In Admin, open Failure codes and find <strong>Close-out</strong>. Set <strong>Repeat failure count</strong> and <strong>Repeat failure window (days)</strong>. The defaults are three failures on the same equipment in 30 days. A notice is triggered when a record reaches the threshold. Only corrective failure records linked to equipment count.</p>
+<p>To send notices to supervisor inboxes, open Notifications, select Presets, and apply Repeat failures to supervisors. You can also add a Repeat failures rule directly. Nothing sends until a matching rule exists. Demo mode never sends.</p>
+<h3 id="read-reliability-in-the-daily-digest">Read reliability in the daily digest</h3>
+<p>Reliability this week shows the failure count and downtime from Monday at midnight to the time the daily digest runs. The week follows the recipient&#x27;s site time zone, and room digests follow the room rule&#x27;s location. The section is omitted when there are no failures or downtime.</p>
 <h2 id="what-happens-next">What happens next</h2>
 <p>Active codes without children are selectable while their parent, if any, is active. The demo includes the starter library.</p>
 <h2 id="common-mistakes">Common mistakes</h2>

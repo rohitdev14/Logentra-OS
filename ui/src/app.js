@@ -2761,7 +2761,8 @@
   });
 
   const notificationPermissions = {workorders: "workorders.read", records: "records.read", approvals: "documents.read",
-    handover: "handover.act", logbook: "readings.read", equipment: "equipment.read"};
+    handover: "handover.act", logbook: "readings.read", equipment: "equipment.read",
+    "reliability.summary": "reliability.read"};
 
   function mayOpenNotificationView(view) {
     return Object.hasOwn(notificationPermissions, view) && window.LogbookV4?.can(notificationPermissions[view]);

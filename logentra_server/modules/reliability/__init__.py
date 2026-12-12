@@ -7,6 +7,7 @@ from logentra_server.route_policies import authenticated
 
 from .failures import EXTENSION
 from .models import RelBase
+from .notifications import NOTIFICATION_TYPES, PRESETS, SECTIONS
 from .router import build_router
 from .starter import seed_demo
 
@@ -35,6 +36,9 @@ MANIFEST = ModuleManifest(
         ("GET", PREFIX + "/settings"): authenticated(READ),
         ("PATCH", PREFIX + "/settings"): authenticated(MANAGE, scoped=False),
     },
+    notification_types=NOTIFICATION_TYPES,
+    digest_sections=SECTIONS,
+    notification_presets=PRESETS,
     work_order_extensions=(EXTENSION,),
     metadata=RelBase.metadata,
     versions_path=ROOT / "versions",

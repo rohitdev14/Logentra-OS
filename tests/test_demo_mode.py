@@ -90,6 +90,7 @@ def test_demo_database_and_attachments_are_isolated(config_path, monkeypatch, tm
             assert yes["is_failure"] and {row["code"] for row in yes["codes"].values()} == {"NOISE", "WEAR", "REPLACED_PART"}
             assert details["TK-03 level transmitter calibration accepted"]["is_failure"] is False
             assert "Demo data — fictional" in client.get("/").text
+            assert client.get("/api/reliability/metrics").json()["total"]["failures"] >= 4
 
             with app.state.SessionLocal.begin() as db:
                 db.add(Setting(key="demo-test", value="keep my changes", updated_at="2026-11-30"))

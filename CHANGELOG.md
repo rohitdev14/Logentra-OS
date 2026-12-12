@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added repeat-failure notices with adjustable thresholds, a supervisor inbox preset, and a Reliability this week section in the daily digest.
+
 - Added Reliability in Operations with MTBF, MTTR, downtime, availability, Pareto, equipment failure history and site-local CSV exports.
 
 - Added a Failure tab on corrective work orders with equipment, with optional close-out requirements and delete protection for used failure codes.

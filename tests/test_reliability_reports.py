@@ -8,7 +8,7 @@ from logentra_server import modules
 from logentra_server.app import create_app
 from logentra_server.models import Equipment, WorkOrder
 from logentra_server.modules.reliability import failures, reports
-from logentra_server.modules.reliability.models import Dimension, Failure
+from logentra_server.modules.reliability.models import Dimension, Failure, FailureCode
 
 from test_modules import browser
 from test_reliability_codes import BASE, create as code
@@ -211,3 +211,23 @@ def test_scope_excludes_historical_cross_site_link(settings, monkeypatch):
         assert get(client, "failures").json()["items"][0]["work_order_id"] == "wo_fixture_0"
         assert get(client, "metrics", equipment_id=remote_asset).json()["groups"] == []
         assert get(client, "failures", site_id=remote).json()["items"] == []
+
+
+def test_exact_date_limit_and_pareto_cap(client):
+    first = date(2016, 1, 1)
+    for span, status in ((3660, 200), (3661, 400)):
+        last = first + timedelta(days=span - 1)
+        response = client.get(BASE + "/metrics", params={"from": first.isoformat(), "to": last.isoformat()})
+        assert response.status_code == status
+    assert client.get(BASE + "/pareto", params={"dimension": "unknown"}).status_code == 400
+    assert client.get(BASE + "/pareto", params={"dimension": ""}).status_code == 400
+    machine = order(client)["equipment_id"]
+    historic(client, machine)
+    add_rows(client, machine, 0, 23)
+    codes = [code(client, f"F{index:02}") for index in range(22)]
+    with client.app.state.SessionLocal.begin() as db:
+        db.add_all(FailureCode(work_order_id=f"wo_fixture_{index}", dimension_key="problem", code_id=item["id"])
+                   for index, item in enumerate(codes))
+    result = get(client, "pareto").json()["items"]
+    assert len(result) == 21
+    assert [row["code"] for row in result] == [f"F{index:02}" for index in range(20)] + ["uncoded"]

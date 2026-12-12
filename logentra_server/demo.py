@@ -64,7 +64,8 @@ def _simple_pdf(title: str, lines: list[str]) -> bytes:
     return bytes(out)
 
 
-def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str | None = None) -> dict:
+def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str | None = None,
+              demo_mode: bool = False) -> dict:
     service.clear_all(db, actor=actor)
     today = sitetime.today_local(sitetime.zone_for_site(db, "site_northbrook"))
     start = _add_days(today, -20)
@@ -364,7 +365,8 @@ def load_demo(db: Session, *, storage: Storage, actor: str = "ui", user_id: str 
 
     for manifest in current():
         if manifest.seed_demo:
-            manifest.seed_demo(DemoContext(db, storage, actor, user_id, tuple(row["id"] for row in state["equipment"])))
+            manifest.seed_demo(DemoContext(db, storage, actor, user_id, tuple(row["id"] for row in state["equipment"]),
+                                           demo_mode=demo_mode))
     service.set_setting(db, "demo", "1")
     db.commit()
     return {"ok": True, "readings": result["added"], "at": now}

@@ -88,11 +88,8 @@ def _seed_history(context):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     earliest = now - timedelta(days=60)
     tracking = db.get(Setting, "tracking_start")
-    # The demo replaces the dataset. Move the initial tracking boundary back
-    # with the fictional equipment history while preserving a manually set date.
-    initial_setting = tracking.value == tracking.updated_at
-    demo_mode = getattr(db.info.get("notification_settings"), "demo_mode", False)
-    if (demo_mode or initial_setting) and datetime.fromisoformat(tracking.value) > earliest:
+    # Backdate the observation window only in an isolated demo installation.
+    if context.demo_mode and datetime.fromisoformat(tracking.value) > earliest:
         tracking.value = earliest.isoformat().replace("+00:00", "Z")
         tracking.updated_at = tracking.value
     active = {row["key"] for row in service.dimensions(db) if row["active"]}
@@ -106,8 +103,9 @@ def _seed_history(context):
         identifier = f"wo_demo_rel_{key}"
         if equipment_id not in context.equipment_ids or db.get(WorkOrder, identifier):
             continue
-        equipment = db.get(Equipment, equipment_id)
-        equipment.created_at = min(equipment.created_at, earliest.replace(tzinfo=None).isoformat())
+        if context.demo_mode:
+            equipment = db.get(Equipment, equipment_id)
+            equipment.created_at = min(equipment.created_at, earliest.replace(tzinfo=None).isoformat())
         failed = now - timedelta(days=days)
         restored = (failed + timedelta(hours=hours)).isoformat() if hours else None
         order = create_work_order(

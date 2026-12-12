@@ -66,13 +66,13 @@ Admins set **Digest time** on the **Channels** tab. The default is 07:00 in the 
 
 The worker sends digests only while the server runs. If it was off at digest time, it groups missed updates into one catch-up digest when it starts. Digests use at-least-once delivery, so retries can produce duplicates. The **Delivery log** shows held updates as `held` and compiled updates as `digested`.
 
-A digest can include your assigned open work orders and the calendar PM plans due this week or overdue. Sections use the user's permissions and location, or the room rule's location. Choose the Daily summary notification type (`digest.daily`) to receive snapshots on days without updates. A digest with no updates or snapshot lines is skipped.
+A digest can include your assigned open work orders and the calendar PM plans due this week or overdue. Reliability this week shows failures and downtime since Monday at midnight when there is activity. Sections use the user's permissions and location, or the room rule's location. Choose the Daily summary notification type (`digest.daily`) to receive snapshots on days without updates. A digest with no updates or snapshot lines is skipped.
 
 A site- or area-scoped user can see an inbox item only when its location matches their scope. This also applies when a location-bound update, such as a work order with no assigned site, has a missing location.
 
 ### Start from a preset
 
-Open **Notifications** and select **Presets** to start with Inbox basics, Maintenance email, Daily summary, or Plant chat room. Pick an existing channel for each requested slot and optionally choose a site and area. A preset creates ordinary rules using those choices. It never creates channels or credentials. Presets that use a digest follow the installation’s digest time, 07:00 in the site time zone by default.
+Open **Notifications** and select **Presets** to start with Inbox basics, Maintenance email, Daily summary, Plant chat room, or Repeat failures to supervisors. Pick an existing channel for each requested slot and optionally choose a site and area. A preset creates ordinary rules using those choices. It never creates channels or credentials. Presets that use a digest follow the installation’s digest time, 07:00 in the site time zone by default.
 
 Select **Preview** to see which rules would be created or skipped and why. Select **Apply** to create the rules. Equivalent rules already in the system are skipped. Find the rules on the **Rules** tab with a **From preset** label and edit them as usual.
 
