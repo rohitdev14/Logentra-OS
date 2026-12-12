@@ -12,7 +12,7 @@ from logentra_server.models import EquipmentFieldValue, FieldDefinition, WorkOrd
 from logentra_server.utils import utcnow_iso
 from logentra_server.work_order_extensions import Requirement, WorkOrderExtension
 
-from . import service
+from . import metrics, service
 from .events import FailureRecorded
 from .models import Code, Dimension, Failure, FailureCode, Setting
 
@@ -35,25 +35,47 @@ def _require_at(value):
     return value
 
 
-SETTING_VALIDATORS = {"require_at": _require_at, "tracking_start": _instant}
+REPEAT_DEFAULTS = {"repeat_failure_count": 3, "repeat_failure_days": 30}
+
+
+def _bounded_integer(value, minimum, maximum):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise HTTPException(400, f"Enter an integer from {minimum} to {maximum}")
+    return value
+
+
+SETTING_VALIDATORS = {
+    "require_at": _require_at,
+    "tracking_start": _instant,
+    "repeat_failure_count": lambda value: _bounded_integer(value, 2, 50),
+    "repeat_failure_days": lambda value: _bounded_integer(value, 1, 365),
+}
 
 
 def settings(db):
-    return dict(db.query(Setting.key, Setting.value).filter(Setting.key.in_(SETTING_VALIDATORS)).all())
+    stored = dict(db.query(Setting.key, Setting.value).filter(Setting.key.in_(SETTING_VALIDATORS)))
+    for key in REPEAT_DEFAULTS.keys() & stored.keys():
+        stored[key] = int(stored[key])
+    return {**REPEAT_DEFAULTS, **stored}
 
 
 def update_settings(db, values, actor, user_id):
+    validated = {key: SETTING_VALIDATORS[key](value) for key, value in values.items()}
+    # Serialize settings changes even when a sparse threshold row does not exist yet.
+    db.query(Setting).filter_by(key="require_at").update({Setting.value: Setting.value}, synchronize_session=False)
+    rows = {row.key: row for row in db.query(Setting).filter(Setting.key.in_(validated))}
     changes = {}
-    for key in sorted(values):
-        db.query(Setting).filter(Setting.key == key).update(
-            {Setting.value: Setting.value}, synchronize_session=False,
-        )
-    rows = db.query(Setting).filter(Setting.key.in_(values)).order_by(Setting.key).all()
-    for row in rows:
-        value = SETTING_VALIDATORS[row.key](values[row.key])
-        if value != row.value:
-            changes[row.key] = {"from": row.value, "to": value}
-            row.value = value
+    for key, value in validated.items():
+        row = rows.get(key)
+        previous = REPEAT_DEFAULTS.get(key) if row is None else row.value
+        if key in REPEAT_DEFAULTS and row is not None:
+            previous = int(previous)
+        if row is None or previous != value:
+            changes[key] = {"from": previous, "to": value}
+        if row is None:
+            db.add(Setting(key=key, value=str(value), updated_at=utcnow_iso()))
+        elif previous != value:
+            row.value = str(value)
             row.updated_at = utcnow_iso()
     if changes:
         service.audit(db, "settings_updated", "settings", "settings", actor, user_id, changes)
@@ -81,6 +103,18 @@ def _resolve(order, record, codes, require_at):
         "restored_at_effective": restored or (order.completed_at if order.status in ("done", "closed") else None),
         "kind": record.kind if record else "failure", "codes": codes, "require_at": require_at,
     }
+
+
+def as_metric_record(order, row):
+    def epoch(value):
+        instant = datetime.fromisoformat(value)
+        return instant.replace(tzinfo=instant.tzinfo or timezone.utc).timestamp()
+
+    resolved = _resolve(order, row, {}, None)
+    failed, restored = resolved["failed_at_effective"], resolved["restored_at_effective"]
+    return metrics.Record(epoch(failed), epoch(restored) if restored else None,
+                          corrective=order.work_type == "corrective", linked=bool(order.equipment_id),
+                          is_failure=resolved["is_failure"], kind=row.kind)
 
 
 def _batch(db, orders):
@@ -132,9 +166,9 @@ def _validate_codes(db, selected, existing, equipment_category):
             raise HTTPException(400, "Choose a valid code for each dimension")
         code, active, parent_active, grouped = candidate
         retain = existing.get(dimension) == code_id
-        inactive = not code.active or (code.parent_id is not None and not parent_active)
+        inactive = not active or not code.active or (code.parent_id is not None and not parent_active)
         matches = not code.equipment_category or code.equipment_category.casefold() == (equipment_category or "").strip().casefold()
-        if not active or grouped or not matches or (inactive and not retain):
+        if grouped or not matches or (inactive and not retain):
             raise HTTPException(400, "Choose a selectable code for the equipment category")
 
 

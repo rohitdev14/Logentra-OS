@@ -278,7 +278,7 @@ def _expand_preset(db, preset, body):
     role_names = {spec.target for spec in preset.rules if spec.audience == "role"}
     roles = dict(db.query(Role.name, Role.id).filter(Role.name.in_(role_names)).all())
     created, skipped = [], []
-    planned = set()
+    planned = {}
     for spec in preset.rules:
         channel_id = channels[spec.slot]
         target = roles.get(spec.target) if spec.audience == "role" else spec.target
@@ -296,10 +296,14 @@ def _expand_preset(db, preset, body):
         _update_rule(db, row, payload)
         identity = {field: getattr(row, field) for field in PRESET_IDENTITY}
         signature = tuple(identity.values())
-        if signature in planned or db.query(Rule.id).filter_by(**identity).first():
-            skipped.append({**details, "reason": "Already exists"})
+        modes = {mode for mode, in db.query(Rule.mode).filter_by(**identity)}
+        if signature in planned:
+            modes.add(planned[signature])
+        if modes:
+            reason = "Already exists" if spec.mode in modes else "Already exists with a different delivery mode"
+            skipped.append({**details, "reason": reason})
             continue
-        planned.add(signature)
+        planned[signature] = spec.mode
         created.append(_rule_fields(row))
         if not body.dry_run:
             row.id = uid("nrule")
@@ -444,8 +448,9 @@ def build_router(get_db, get_principal, settings):
 
     @router.delete("/presets/{key}/rules")
     def remove_preset(key: str, db=Depends(get_db), principal=Depends(rule_admin)):
-        _preset(key)
         removed = db.query(Rule).filter_by(preset_key=key).delete(synchronize_session=False)
+        if not removed:
+            _preset(key)
         _audit_preset(db, principal, "remove", key, removed=removed)
         db.commit()
         return {"removed": removed}

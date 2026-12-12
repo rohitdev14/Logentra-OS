@@ -79,7 +79,7 @@ def seed_demo(settings: Settings) -> None:
                 return
             storage = LocalStorage(settings.attachments_dir)
             storage.initialize()
-            demo.load_demo(db, storage=storage, actor="demo")
+            demo.load_demo(db, storage=storage, actor="demo", demo_mode=True)
     finally:
         engine.dispose()
 

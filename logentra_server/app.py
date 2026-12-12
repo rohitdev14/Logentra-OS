@@ -370,7 +370,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/demo", tags=["catalog"], summary="Replace catalog+readings with the fictional generic-plant demo", dependencies=manage_settings)
     def post_demo(request: Request, db: Session = Depends(get_db)):
-        return demo.load_demo(db, storage=attachment_storage, actor=actor_name(request), user_id=actor_user_id(request))
+        return demo.load_demo(db, storage=attachment_storage, actor=actor_name(request),
+                              user_id=actor_user_id(request), demo_mode=settings.demo_mode)
 
     @app.delete("/api/data", tags=["catalog"], summary="Clear all user data (keeps empty default columns, users, and roles)", dependencies=manage_settings)
     def delete_data(request: Request, db: Session = Depends(get_db)):

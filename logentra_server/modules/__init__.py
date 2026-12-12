@@ -43,6 +43,7 @@ class DemoContext:
     actor: str
     user_id: str | None
     equipment_ids: tuple[str, ...]
+    demo_mode: bool = False
 
 
 @dataclass(frozen=True, slots=True)

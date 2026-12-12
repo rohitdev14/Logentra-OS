@@ -49,6 +49,16 @@ Choose a **Dimension** and use **Rank by** to sort codes by count or downtime. U
 
 Use **Export CSV (metrics)** for the selected grouping or **Export CSV (failures)** for the matching events and codes. The failures export includes UTC and site-local times. The screen reports when the file reaches the 50,000-row export cap.
 
+### Set up repeat-failure notices
+
+In Admin, open Failure codes and find **Close-out**. Set **Repeat failure count** and **Repeat failure window (days)**. The defaults are three failures on the same equipment in 30 days. A notice is triggered when a record reaches the threshold. Only corrective failure records linked to equipment count.
+
+To send notices to supervisor inboxes, open Notifications, select Presets, and apply Repeat failures to supervisors. You can also add a Repeat failures rule directly. Nothing sends until a matching rule exists. Demo mode never sends.
+
+### Read reliability in the daily digest
+
+Reliability this week shows the failure count and downtime from Monday at midnight to the time the daily digest runs. The week follows the recipient's site time zone, and room digests follow the room rule's location. The section is omitted when there are no failures or downtime.
+
 ## What happens next
 
 Active codes without children are selectable while their parent, if any, is active. The demo includes the starter library.

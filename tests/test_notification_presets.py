@@ -67,7 +67,7 @@ def test_slots_are_exact_and_filter_eligible_channels(notices):
     mail = channel(notices)["id"]
     inactive = channel(notices, name="Disabled relay", enabled=False)["id"]
     data = {item["key"]: item for item in notices.get(PRESETS).json()}
-    assert set(data) == {"inbox_basics", "maintenance_email", "daily_summary", "plant_chat"}
+    assert set(data) == {"inbox_basics", "maintenance_email", "daily_summary", "plant_chat", "reliability_repeat_failures"}
     assert data["inbox_basics"]["slots"] == []
     assert {item["id"] for item in data["daily_summary"]["slots"][0]["channels"]} == {mail, CHANNEL_ID}
     assert "temporary-example-only" not in str(data)

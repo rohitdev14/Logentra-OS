@@ -40,6 +40,8 @@
     function show(settings) {
       form.elements.require_at.value = settings.require_at;
       form.elements.tracking_start.value = utcValue(settings.tracking_start);
+      form.elements.repeat_failure_count.value = settings.repeat_failure_count;
+      form.elements.repeat_failure_days.value = settings.repeat_failure_days;
     }
     async function save(body) {
       const buttons = [...form.querySelectorAll("button")];
@@ -58,7 +60,12 @@
       show(await request("GET", "/settings"));
       form.onsubmit = event => {
         event.preventDefault();
-        save({require_at: form.elements.require_at.value, tracking_start: form.elements.tracking_start.value + "Z"});
+        save({
+          require_at: form.elements.require_at.value,
+          tracking_start: form.elements.tracking_start.value + "Z",
+          repeat_failure_count: form.elements.repeat_failure_count.valueAsNumber,
+          repeat_failure_days: form.elements.repeat_failure_days.valueAsNumber,
+        });
       };
       form.querySelector("[data-require-done]").onclick = () => save({require_at: "done"});
     } catch (failure) {
@@ -262,6 +269,12 @@
             </label>
             <label class="fld"><span>Tracking start (UTC)</span>
               <input type="datetime-local" name="tracking_start" step="1" required>
+            </label>
+            <label class="fld"><span>Repeat failure count</span>
+              <input type="number" name="repeat_failure_count" min="2" max="50" step="1" required>
+            </label>
+            <label class="fld"><span>Repeat failure window (days)</span>
+              <input type="number" name="repeat_failure_days" min="1" max="365" step="1" required>
             </label>
           </div>
           <p class="tiny">Tracking start records when the installation began collecting failure details.</p>

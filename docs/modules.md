@@ -101,7 +101,6 @@ can open the new cycle.
 Use Print on the month calendar for a browser print view. The temporary-repair
 and due-date register follows.
 
-
 ## Notification types and channels
 
 A module can register `notification_types` and `notification_channels` in its
@@ -148,7 +147,6 @@ Read the full record at `GET /api/reliability/work-orders/{wid}` with
 permission. `/api/reliability/settings` exposes `require_at` and `tracking_start`
 for readers and permits installation-wide managers to change them.
 
-
 Operations → Reliability uses five GET routes under `/api/reliability`, all
 requiring `reliability.read`. The reports apply the caller’s equipment and
 work-order scope. Filters are `from` and `to` (inclusive local dates, default
@@ -158,7 +156,7 @@ match), and `equipment_id`.
 | Route | Result |
 | --- | --- |
 | `/metrics` | Total and groups by equipment (default), category, area, site or local month via `group_by`. |
-| `/pareto` | Up to 20 rows, including Uncoded, ranked by `by=count` or `by=downtime` for `dimension` (default `problem`). |
+| `/pareto` | The top 20 codes plus Uncoded, ranked by `by=count` or `by=downtime` for `dimension` (default `problem`). |
 | `/failures` | Newest-first failure events with equipment, location, effective UTC times, downtime minutes and codes. Set `page` and `page_size` (default 50, maximum 200). |
 | `/metrics.csv` | Group key and label, failure, restored and open counts, downtime, operating and window hours, MTBF and MTTR hours, availability and both low-sample flags. |
 | `/failures.csv` | Work-order ID, equipment tag, site, area, failure and restoration times in UTC and site-local time, downtime minutes, and code and label for each active dimension. |
@@ -184,4 +182,19 @@ corrective orders linked to equipment, failures uncoded in any active required
 dimension, invalid failure records with restoration before failure, and
 corrective orders unlinked to equipment. Counts come from records. A record
 flipped Yes, No, Yes publishes `FailureRecorded` twice and counts once.
-A repeat-failure notice in a later release must also count records.
+Repeat-failure notices count saved failure records.
+
+The `reliability.repeat_failure` notification type uses `FailureRecorded`
+as the trigger to recheck the records for one equipment. It alerts on the
+record that reaches the threshold in the rolling window. The settings
+`repeat_failure_count` (default 3, range 2–50) and `repeat_failure_days`
+(default 30, range 1–365) can be changed in Admin. The window excludes its
+start and includes the triggering failure time. The outbox suppresses repeats
+for the same rule, recipient and triggering order while the delivery history
+exists and the rule's throttle applies.
+
+The `reliability_repeat_failures` preset creates an immediate inbox rule for
+supervisors. The `reliability.week` daily digest section shows pooled failures and
+downtime from local Monday at midnight through the digest run, using the
+recipient's or room rule's location. Both require `reliability.read` for user
+recipients. A matching rule is needed for delivery. Demo mode never sends.

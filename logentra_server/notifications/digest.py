@@ -124,6 +124,9 @@ def _compile(db, group, subscription_ids, now):
         query = query.filter(Delivery.rule_id == room_rule_id, Delivery.target.like("room:%"))
     else:
         query = query.filter(Delivery.target.not_like("room:%"))
+    if user is not None and not user.is_active:
+        return bool(query.update({"state": "skipped", "finished_at": now, "error": "Recipient is inactive"},
+                                 synchronize_session=False))
     if user and not allowed(user, DAILY_DIGEST, user.site_id, user.area_id):
         return False
 

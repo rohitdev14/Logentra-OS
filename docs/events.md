@@ -42,7 +42,8 @@ An attempt to enter a ninth nested publish raises `RuntimeError`. A publish's
 
 Reliability counts come from failure records. Changing one record from Yes to
 No and back to Yes publishes `FailureRecorded` twice and counts as one failure.
-A repeat-failure notice in a later release must also count records.
+The `reliability.repeat_failure` notification uses this event to recount saved
+records on the equipment and checks whether the triggering record reached the threshold.
 
 Changing the assignee on an existing order also emits `workorder.updated`. A patch that closes the order emits `workorder.closed` instead. The PM module events have no webhook name.
 

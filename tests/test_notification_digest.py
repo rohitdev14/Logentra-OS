@@ -363,3 +363,21 @@ def test_held_items_survive_digest_permission_loss(notices, clock):
     assert digest.tick(factory, slot) == 1
     with factory() as db:
         assert db.query(InboxItem).one().title == "Logentra OS daily summary: 1 update"
+
+
+def test_deactivated_recipient_finishes_held_delivery(notices, clock):
+    from logentra_server.models import User
+
+    operator = user(notices, "former-pump-tech")
+    rule(notices, CHANNEL_ID, "workorder.created", "user", operator["id"], mode="digest")
+    factory = notices.app.state.SessionLocal
+    with factory.begin() as db:
+        assert stage(db) == 1
+        db.get(User, operator["id"]).is_active = 0
+    due = epoch("2026-03-08T07:00:00Z")
+    assert digest.tick(factory, due) == 1
+    assert digest.tick(factory, due + 3600) == 0
+    with factory() as db:
+        delivery = db.query(Delivery).one()
+        assert (delivery.state, delivery.finished_at, delivery.error) == ("skipped", due, "Recipient is inactive")
+        assert db.query(InboxItem).count() == 0

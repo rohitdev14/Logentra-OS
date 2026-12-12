@@ -146,8 +146,9 @@ def _months(window, zone):
         start = end
 
 
-def load(db, principal, first=None, last=None, site_id=None, area_id=None, category=None, equipment_id=None):
-    clock = now()
+def load(db, principal, first=None, last=None, site_id=None, area_id=None, category=None, equipment_id=None,
+         *, clock=None, bounds=None):
+    clock = clock if clock is not None else now()
     install_zone = sitetime.zone_for_site(db, None)
     period = _period(first, last, clock, install_zone)
     tracking = _timestamp(failures.settings(db)["tracking_start"])
@@ -168,9 +169,9 @@ def load(db, principal, first=None, last=None, site_id=None, area_id=None, categ
         if category and (cat or "").strip().casefold() != category:
             continue
         zone = sitetime.zone_for_equipment(db, equipment)
-        bounds = period.window(zone)
-        assets[equipment.id] = Asset(equipment, site, area, (cat or "").strip() or None, zone, bounds,
-                                     metrics.observation(bounds, tracking, _timestamp(equipment.created_at),
+        asset_period = bounds if bounds is not None else period.window(zone)
+        assets[equipment.id] = Asset(equipment, site, area, (cat or "").strip() or None, zone, asset_period,
+                                     metrics.observation(asset_period, tracking, _timestamp(equipment.created_at),
                                                          clock.timestamp()))
     orders = authz.scope_evidence(db, db.query(WorkOrder), WorkOrder, principal).filter(
         WorkOrder.work_type == "corrective",
@@ -208,10 +209,7 @@ def load(db, principal, first=None, last=None, site_id=None, area_id=None, categ
             counters["unanswered"] += 1
         if row is None:
             continue
-        resolved = failures._resolve(order, row, {}, None)
-        failed, restored = resolved["failed_at_effective"], resolved["restored_at_effective"]
-        record = metrics.Record(_timestamp(failed), _timestamp(restored) if restored else None,
-                                is_failure=resolved["is_failure"], kind=row.kind)
+        record = failures.as_metric_record(order, row)
         accepted, invalid = metrics.classify([record], asset.window)
         counters["invalid"] += invalid
         if accepted:
@@ -238,9 +236,9 @@ def pareto(report, dimension, by):
         rank = len(items) if by == "count" else seconds
         ranked.append((-rank, row["code"], row))
     ranked.sort(key=lambda item: item[:2])
-    top = ranked[:20]
-    if all(row["id"] is not None for _, _, row in top):
-        top = [*top[:19], next(item for item in ranked if item[2]["id"] is None)]
+    top = [item for item in ranked if item[2]["id"] is not None][:20]
+    top.append(next(item for item in ranked if item[2]["id"] is None))
+    top.sort(key=lambda item: item[:2])
     return {"period": report.period.view(), "counters": report.counters, "items": [row for _, _, row in top]}
 
 

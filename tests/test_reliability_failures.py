@@ -239,6 +239,7 @@ def test_access_permissions_and_scope(settings):
             assert client.get(url).status_code == 200
             assert client.put(url, json={"is_failure": False}).status_code == 200
             assert client.get(BASE + "/settings").status_code == 200
+            assert client.patch(BASE + "/settings", json={"repeat_failure_count": 5}).status_code == 403
             assert client.patch(BASE + "/settings", json={"require_at": "done"}).status_code == 403
         assert client.get(paths(foreign)[1]).status_code == 404
         assert client.put(paths(foreign)[1], json={"is_failure": False}).status_code == 404
@@ -281,3 +282,25 @@ def test_module_removal_requires_reenable(settings):
             require_current_revision(engine, settings=settings)
     finally:
         engine.dispose()
+
+
+def test_done_without_completion_has_no_effective_restore(client):
+    row = order(client, status="done")
+    with client.app.state.SessionLocal.begin() as db:
+        db.get(WorkOrder, row["id"]).completed_at = None
+    assert client.put(paths(row)[1], json={"is_failure": True}).status_code == 200
+    assert client.get(paths(row)[1]).json()["restored_at_effective"] is None
+
+
+def test_retain_saved_code_in_inactive_dimension(client):
+    row = order(client)
+    cause = code(client, "WEAR", dimension_key="cause")
+    other = code(client, "MISALIGN", dimension_key="cause")
+    _, url = paths(row)
+    payload = {"is_failure": True, "codes": {"cause": cause["id"]}}
+    assert client.put(url, json=payload).status_code == 200
+    assert client.patch(BASE + "/dimensions/cause", json={"active": False}).status_code == 200
+    assert client.put(url, json={**payload, "note": "Fictional follow-up"}).status_code == 200
+    assert client.put(url, json={**payload, "codes": {"cause": other["id"]}}).status_code == 400
+    second = order(client, equipment=row["equipment_id"])
+    assert client.put(paths(second)[1], json=payload).status_code == 400

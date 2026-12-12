@@ -1623,16 +1623,19 @@ def test_reliability_operations_reports(tmp_path, unused_tcp_port):
         pytest.skip("PLAYWRIGHT_SKIP=1")
 
     import httpx
+    from logentra_server import demo
     from playwright.sync_api import expect, sync_playwright
 
     server = _start_server(tmp_path / "reliability-reports.db", unused_tcp_port, role="web", auth_mode="users",
                            bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-pass")
     url = f"http://127.0.0.1:{unused_tcp_port}"
     try:
+        app = server.config.app
+        with app.state.SessionLocal() as db:
+            demo.load_demo(db, storage=app.state.storage, demo_mode=True)
         with httpx.Client(base_url=url) as api:
             session = api.post("/api/auth/login", json={"username": "admin", "password": "northbrook-pass"})
             headers = {"Authorization": "Bearer " + session.json()["token"]}
-            assert api.post("/api/demo", headers=headers, json={}).status_code == 200
             for role in ("supervisor", "viewer"):
                 response = api.post("/api/users", headers=headers,
                                     json={"username": role, "role": role, "password": "northbrook-pass"})
@@ -1678,6 +1681,8 @@ def test_reliability_operations_reports(tmp_path, unused_tcp_port):
             screen.get_by_role("button", name="P-101 seal leak repaired").click()
             expect(page.get_by_role("heading", name="P-101 seal leak repaired")).to_be_visible()
             page.set_viewport_size({"width": 1440, "height": 900})
+            page.goto(url + "/?view=reliability.summary")
+            expect(screen.get_by_role("heading", name="Reliability", exact=True)).to_be_visible()
             page.locator("#logout-btn").click()
             sign_in("viewer")
             expect(nav).to_have_count(0)
