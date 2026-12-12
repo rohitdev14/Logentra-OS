@@ -502,7 +502,7 @@ def test_pm_guide_is_published_once():
 
     from scripts.build_guide import ROOT, Guide
 
-    manifest, = modules.current()
+    manifest = next(item for item in modules.current() if item.name == "pm_schedules")
     guide = Guide(ROOT, module_pages=manifest.guide_pages)
     output = guide.build()
     filename = Path("11-pm-schedules.html")
