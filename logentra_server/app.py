@@ -5,6 +5,7 @@ import io
 import json
 import logging
 from contextlib import ExitStack, asynccontextmanager, contextmanager
+from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
@@ -33,6 +34,7 @@ from logentra_server.bus import get_bus
 from logentra_server.database import make_engine, make_session_factory, prepare_database
 from logentra_server.domain_events import WEBHOOK_EVENT_NAMES
 from logentra_server.jobs import JobRegistry
+from logentra_server import work_order_extensions
 from logentra_server.notifications import router as notification_routes
 from logentra_server.notifications.digest import last_run as notification_digest_last_run
 from logentra_server.notifications.models import Delivery as NotificationDelivery
@@ -159,6 +161,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def invalid_input(_request, error):
         details = [{name: item[name] for name in ("loc", "msg", "type")} for item in error.errors()]
         return JSONResponse({"detail": details}, status_code=422)
+
+    @app.exception_handler(work_order_extensions.WorkOrderBlocked)
+    async def work_order_blocked(_request, error):
+        return JSONResponse({"detail": str(error), "requirements": [asdict(item) for item in error.requirements]},
+                            status_code=409)
 
     @app.exception_handler(IntegrityError)
     async def duplicate_write(_request, error):
@@ -339,6 +346,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     state["meta"][total] = 0
         state["me"] = principal.to_public()
         state["modules"] = modules.navigation(principal)
+        state["workOrderPanels"] = work_order_extensions.panels(principal)
         state["auth_mode"] = (settings.auth_mode or "open").lower()
         return state
 

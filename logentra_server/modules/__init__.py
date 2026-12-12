@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from logentra_server.notifications import DigestSection, NotificationChannel, NotificationPreset, NotificationType
     from logentra_server.route_policies import RoutePolicy
     from logentra_server.storage import Storage
+    from logentra_server.work_order_extensions import WorkOrderExtension
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ class ModuleManifest:
     notification_channels: tuple[NotificationChannel, ...] = ()
     digest_sections: tuple[DigestSection, ...] = ()
     notification_presets: tuple[NotificationPreset, ...] = ()
+    work_order_extensions: tuple[WorkOrderExtension, ...] = ()
 
     @property
     def api_prefix(self) -> str:
@@ -77,7 +79,7 @@ class ModuleManifest:
     def __post_init__(self) -> None:
         if not fullmatch(r"[a-z][a-z0-9_]*", self.name):
             raise ValueError(f"Invalid module name: {self.name!r}")
-        for field_name in ("permissions", "guide_pages", "nav", "digest_sections", "notification_presets"):
+        for field_name in ("permissions", "guide_pages", "nav", "digest_sections", "notification_presets", "work_order_extensions"):
             object.__setattr__(self, field_name, tuple(getattr(self, field_name)))
         grants = {role: tuple(permissions) for role, permissions in self.role_grants.items()}
         object.__setattr__(self, "role_grants", MappingProxyType(grants))
@@ -140,6 +142,7 @@ def _validate(manifests: tuple[ModuleManifest, ...]) -> None:
         if len(permissions) != len(manifest.permissions) or permissions & known:
             raise ValueError(f"Duplicate permissions in module {manifest.name}")
         known.update(permissions)
+    extension_keys = set()
     for manifest in manifests:
         if any(path == manifest.api_prefix or path.startswith(manifest.api_prefix + "/")
                for _, path in ROUTE_POLICIES):
@@ -161,6 +164,23 @@ def _validate(manifests: tuple[ModuleManifest, ...]) -> None:
             if (asset is None or not asset.is_relative_to(base.resolve()) or not asset.is_file()
                     or not fullmatch(r"[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*\.js", manifest.script)):
                 raise ValueError(f"Invalid UI script for module {manifest.name}")
+        for extension in manifest.work_order_extensions:
+            if not isinstance(extension.key, str):
+                raise ValueError(f"Invalid work order extension key for {manifest.name}")
+            if extension.key in extension_keys:
+                raise ValueError(f"Duplicate work order extension key: {extension.key}")
+            if not fullmatch(rf"{manifest.name}\.[a-z][a-z0-9_]*", extension.key):
+                raise ValueError(f"Invalid work order extension key for {manifest.name}: {extension.key}")
+            if extension.permission not in known:
+                raise ValueError(f"Unknown work order extension permission: {extension.permission}")
+            if extension.host != "work_order" or not isinstance(extension.title, str) or not extension.title.strip():
+                raise ValueError(f"Invalid work order extension host or title: {extension.key}")
+            if any(hook is not None and not callable(hook)
+                   for hook in (extension.applies, extension.guard, extension.payload)):
+                raise ValueError(f"Invalid work order extension hook: {extension.key}")
+            if extension.panel and not manifest.script:
+                raise ValueError(f"Work order extension panel requires a script: {extension.key}")
+            extension_keys.add(extension.key)
         views = set()
         for nav in manifest.nav:
             if (nav.slot not in ("operations", "admin") or nav.permission not in known

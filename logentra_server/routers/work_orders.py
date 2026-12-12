@@ -33,6 +33,7 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
         principal: Principal = Depends(current),
         status: str | None = None,
         priority: str | None = None,
+        work_type: str | None = None,
         assignee_id: str | None = None,
         equipment_id: str | None = None,
         q: str | None = None,
@@ -42,7 +43,7 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
         principal.require("workorders.read")
         try:
             return wo.list_work_orders(
-                db, status=status, priority=priority, assignee_id=assignee_id,
+                db, status=status, priority=priority, work_type=work_type, assignee_id=assignee_id,
                 equipment_id=equipment_id, q=q, page=page, page_size=page_size, principal=principal,
             )
         except ValueError as exc:
@@ -74,12 +75,12 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
             row = wo.create_work_order(db, body, actor=principal.actor, user_id=principal.user_id)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return wo.to_dict(wo.get_work_order(db, row.id) or row, db, detail=True)
+        return wo.to_dict(wo.get_work_order(db, row.id) or row, db, detail=True, principal=principal)
 
     @router.get("/api/work-orders/{wid}", tags=["work-orders"])
     def get_work_order(wid: str, db: Session = Depends(get_db), principal: Principal = Depends(current)):
         principal.require("workorders.read")
-        return wo.to_dict(_get(db, wid, principal), db, detail=True)
+        return wo.to_dict(_get(db, wid, principal), db, detail=True, principal=principal)
 
     @router.patch("/api/work-orders/{wid}", tags=["work-orders"])
     def patch_work_order(wid: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
@@ -94,6 +95,8 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
         if "assignee_id" in body or "assigneeId" in body:
             principal.require("workorders.assign")
             authz.check_work_order_assignee(db, principal, body.get("assignee_id") or body.get("assigneeId"))
+        if "work_type" in body:
+            principal.require("workorders.assign")
         details = set(body) - {"status", "assignee_id", "assigneeId"}
         if details or not body:
             authz.require_work_order_edit(principal)
@@ -106,11 +109,11 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
         try:
             row = wo.update_work_order(
                 db, row, body, actor=principal.actor, user_id=principal.user_id,
-                force_status=principal.can("users.manage"),
+                force_status=principal.can("users.manage"), principal=principal,
             )
-        except ValueError as exc:
+        except wo.InvalidWorkOrderInput as exc:
             raise HTTPException(400, str(exc)) from exc
-        return wo.to_dict(row, db, detail=True)
+        return wo.to_dict(row, db, detail=True, principal=principal)
 
     @router.post("/api/work-orders/{wid}/transition", tags=["work-orders"])
     def transition(wid: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
@@ -122,11 +125,11 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
         try:
             row = wo.update_work_order(
                 db, row, {"status": status}, actor=principal.actor, user_id=principal.user_id,
-                force_status=principal.can("users.manage"),
+                force_status=principal.can("users.manage"), principal=principal,
             )
-        except ValueError as exc:
+        except wo.InvalidWorkOrderInput as exc:
             raise HTTPException(400, str(exc)) from exc
-        return wo.to_dict(row, db, detail=True)
+        return wo.to_dict(row, db, detail=True, principal=principal)
 
     @router.post("/api/work-orders/{wid}/assign", tags=["work-orders"])
     def assign(wid: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):
@@ -135,9 +138,9 @@ def build_router(get_db, get_principal, settings, storage: Storage) -> APIRouter
         assignee = body.get("assignee_id") or body.get("assigneeId")
         authz.check_work_order_assignee(db, principal, assignee)
         row = wo.update_work_order(
-            db, row, {"assignee_id": assignee}, actor=principal.actor, user_id=principal.user_id,
+            db, row, {"assignee_id": assignee}, actor=principal.actor, user_id=principal.user_id, principal=principal,
         )
-        return wo.to_dict(row, db, detail=True)
+        return wo.to_dict(row, db, detail=True, principal=principal)
 
     @router.post("/api/work-orders/{wid}/comments", tags=["work-orders"], status_code=201)
     def add_comment(wid: str, body: dict[str, Any], db: Session = Depends(get_db), principal: Principal = Depends(current)):

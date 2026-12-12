@@ -6,6 +6,7 @@ Report a job, track its status and close it when the work is complete.
 
 A technician can report work. A supervisor or admin can assign and close it. Custom roles need the matching permissions.
 
+
 ## Before you start
 
 Know the equipment tag, the problem and how urgent it is. On **Work orders**, use **Search** or **Priority** to find a job before creating another.
@@ -48,6 +49,10 @@ Know the equipment tag, the problem and how urgent it is. On **Work orders**, us
 
 1. Choose the permitted **Status**.
 2. Select **Save changes**. Moving to **closed** needs `workorders.close`.
+
+### Work type
+
+Work orders can be corrective, preventive, inspection, or improvement. PM jobs create preventive orders. Use the **Type** filter on the work-order board to show one type. In the app, users with installation-wide assignment access can select a type when creating or editing an order. A module enabled by your administrator may ask for more information before you can complete an order.
 
 ## What happens next
 

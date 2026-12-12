@@ -33,15 +33,17 @@
     const res = await fetch(API + path, init);
     if (!res.ok) {
       let detail = res.status + " " + res.statusText;
+      let errorBody;
       try {
-        const j = await res.json();
-        if (j.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+        const j = errorBody = await res.json();
+        if (j?.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
       } catch (e) { /* ignore */ }
       if (res.status === 401 && !(opts && opts.skipAuthHandler)) {
         try { global.dispatchEvent && dispatchEvent(new CustomEvent("logbook:auth-required")); } catch (e2) {}
       }
       const err = new Error(detail);
       err.status = res.status;
+      err.body = errorBody;
       const retry = parseInt(res.headers.get("Retry-After") || "", 10);
       if (retry > 0) err.retryAfter = retry;
       throw err;

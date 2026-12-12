@@ -1418,3 +1418,61 @@ def test_notification_inbox_bell_and_mobile(tmp_path, unused_tcp_port, live_url)
             expect(open_page.locator("#inbox-bell")).to_be_hidden()
     finally:
         server.should_exit = True
+
+
+
+def test_work_order_extension_panel_keyboard_and_blocked_save(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(tmp_path / "orders.db", unused_tcp_port, role="web",
+                           modules={"enabled": ["seam_work_order_ext"],
+                                    "search_paths": [Path(__file__).with_name("modules")]})
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            equipment = api.post("/api/equipment", json={"tag": "P-101"}).json()["id"]
+            response = api.post("/api/work-orders", json={"title": "Inspect P-101", "equipment_id": equipment})
+            assert response.status_code == 201, response.text
+            unrelated = api.post("/api/work-orders", json={"title": "Service P-101", "equipment_id": equipment,
+                                                            "work_type": "preventive"})
+            assert unrelated.status_code == 201, unrelated.text
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto(url + "/?view=workorders")
+            expect(page.get_by_role("heading", name="Work orders", exact=True)).to_be_visible()
+            page.get_by_text("Inspect P-101", exact=True).click()
+            tabs = page.get_by_role("tablist", name="Work order")
+            details = tabs.get_by_role("tab", name="Details")
+            panel = tabs.get_by_role("tab", name="Comment check")
+            expect(details).to_have_attribute("aria-selected", "true")
+            details.focus()
+            page.keyboard.press("ArrowRight")
+            expect(panel).to_be_focused()
+            expect(page.get_by_text("Comments recorded: 0")).to_be_visible()
+            page.keyboard.press("ArrowLeft")
+            expect(details).to_be_focused()
+            page.locator("#wo-d-status").select_option("done")
+            page.get_by_role("button", name="Save changes").click()
+            expect(page.get_by_role("alert")).to_contain_text("Add a comment before completing.")
+            expect(panel).to_have_attribute("aria-selected", "true")
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            details.click()
+            expect(page.locator("#wo-d-status")).to_have_value("open")
+            expect(page.get_by_role("alert")).to_have_count(0)
+
+            page.get_by_role("button", name="All work orders").click()
+            expect(page.locator("#wo-type")).to_be_visible()
+            page.locator("#wo-type").select_option("preventive")
+            expect(page.get_by_text("Inspect P-101", exact=True)).to_have_count(0)
+            page.get_by_text("Service P-101", exact=True).click()
+            expect(page.get_by_role("tablist", name="Work order")).to_have_count(0)
+            expect(page.locator("#wo-d-type")).to_have_value("preventive")
+            browser.close()
+    finally:
+        server.should_exit = True

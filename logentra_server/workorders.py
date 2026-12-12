@@ -6,7 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, selectinload
 
-from logentra_server import service, sitetime
+from logentra_server import service, sitetime, work_order_extensions
 from logentra_server.bus import get_bus
 from logentra_server.domain_events import WorkOrderAssigned, WorkOrderClosed, WorkOrderCreated, WorkOrderUpdated
 from logentra_server.models import (
@@ -22,6 +22,8 @@ from logentra_server.pagination import clamp_page, count_rows, page_result
 from logentra_server.utils import uid, utcnow_iso
 
 STATUSES = ("open", "in_progress", "on_hold", "done", "closed")
+WORK_TYPES = ("corrective", "preventive", "inspection", "improvement")
+DEFAULT_WORK_TYPE = "corrective"
 PRIORITIES = ("low", "medium", "high", "urgent")
 OPENISH = ("open", "in_progress", "on_hold")
 
@@ -34,20 +36,31 @@ TRANSITIONS: dict[str, set[str]] = {
 }
 
 
+class InvalidWorkOrderInput(ValueError):
+    """A rejected work-order value or lifecycle transition."""
+
+
 def _norm_status(value: str | None, default: str = "open") -> str:
     s = (value or default).strip().lower().replace("-", "_").replace(" ", "_")
     aliases = {"inprogress": "in_progress", "hold": "on_hold", "complete": "done", "completed": "done"}
     s = aliases.get(s, s)
     if s not in STATUSES:
-        raise ValueError(f"Invalid status {value!r}; expected one of {', '.join(STATUSES)}")
+        raise InvalidWorkOrderInput(f"Invalid status {value!r}; expected one of {', '.join(STATUSES)}")
     return s
 
 
 def _norm_priority(value: str | None, default: str = "medium") -> str:
     s = (value or default).strip().lower()
     if s not in PRIORITIES:
-        raise ValueError(f"Invalid priority {value!r}; expected one of {', '.join(PRIORITIES)}")
+        raise InvalidWorkOrderInput(f"Invalid priority {value!r}; expected one of {', '.join(PRIORITIES)}")
     return s
+
+
+def _norm_work_type(value, default=DEFAULT_WORK_TYPE) -> str:
+    normalized = default if value is None else str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    if normalized not in WORK_TYPES:
+        raise InvalidWorkOrderInput(f"Invalid work type {value!r}; expected one of {', '.join(WORK_TYPES)}")
+    return normalized
 
 
 def _user_name(db: Session, user_id: str | None, users_by_id=None) -> str | None:
@@ -58,7 +71,7 @@ def _user_name(db: Session, user_id: str | None, users_by_id=None) -> str | None
 
 
 def to_dict(wo: WorkOrder, db: Session | None = None, *, detail: bool = False,
-            equipment_by_id=None, users_by_id=None) -> dict[str, Any]:
+            equipment_by_id=None, users_by_id=None, principal=None, extensions=None) -> dict[str, Any]:
     tag = None
     if wo.equipment_id:
         # equipment may be gone
@@ -72,6 +85,7 @@ def to_dict(wo: WorkOrder, db: Session | None = None, *, detail: bool = False,
         "description": wo.description or "",
         "status": wo.status,
         "priority": wo.priority,
+        "work_type": wo.work_type,
         "equipment_id": wo.equipment_id,
         "tag": tag,
         "site_id": wo.site_id,
@@ -130,6 +144,10 @@ def to_dict(wo: WorkOrder, db: Session | None = None, *, detail: bool = False,
             }
             for e in (wo.labour_entries or [])
         ]
+        if extensions is None and db is not None:
+            extensions = work_order_extensions.payloads(db, [wo], principal)[wo.id]
+        if extensions:
+            out["extensions"] = extensions
     return out
 
 
@@ -138,6 +156,7 @@ def list_work_orders(
     *,
     status: str | None = None,
     priority: str | None = None,
+    work_type: str | None = None,
     assignee_id: str | None = None,
     equipment_id: str | None = None,
     q: str | None = None,
@@ -151,6 +170,8 @@ def list_work_orders(
         query = query.filter(WorkOrder.status == _norm_status(status, status))
     if priority:
         query = query.filter(WorkOrder.priority == _norm_priority(priority, priority))
+    if work_type is not None:
+        query = query.filter(WorkOrder.work_type == _norm_work_type(work_type))
     if assignee_id:
         query = query.filter(WorkOrder.assignee_id == assignee_id)
     if equipment_id:
@@ -210,6 +231,7 @@ def create_work_order(
         description=data.get("description") or "",
         status=status,
         priority=_norm_priority(data.get("priority")),
+        work_type=_norm_work_type(data.get("work_type")),
         equipment_id=data.get("equipment_id") or data.get("equipmentId"),
         site_id=data.get("site_id") or data.get("siteId"),
         area_id=data.get("area_id") or data.get("areaId"),
@@ -253,15 +275,16 @@ def create_work_order(
     return wo
 
 
+def check_transition(current: str, target: str, *, force: bool) -> None:
+    if target not in (STATUSES if force else TRANSITIONS.get(current, ())):
+        raise InvalidWorkOrderInput(f"Cannot transition from {current} to {target}")
+
+
 def apply_status(wo: WorkOrder, new_status: str, *, force: bool = False) -> None:
     new_status = _norm_status(new_status, new_status)
     if new_status == wo.status:
         return
-    allowed = set(TRANSITIONS.get(wo.status, set()))
-    if force:
-        allowed = set(STATUSES)
-    if new_status not in allowed:
-        raise ValueError(f"Cannot transition from {wo.status} to {new_status}")
+    check_transition(wo.status, new_status, force=force)
     now = utcnow_iso()
     wo.status = new_status
     wo.updated_at = now
@@ -283,12 +306,24 @@ def update_work_order(
     user_id: str | None = None,
     force_status: bool = False,
     fire_webhooks: bool = True,
+    principal=None,
 ) -> WorkOrder:
+    prev = wo.status
+    target = prev
+    if data.get("status") is not None:
+        target = _norm_status(data["status"], data["status"])
+    if target != prev:
+        check_transition(prev, target, force=force_status)
+        work_order_extensions.check_guards(
+            db, wo, work_order_extensions.Transition(prev, target, forced=force_status), principal,
+        )
+    old_type = wo.work_type
+    new_type = _norm_work_type(data["work_type"], old_type) if "work_type" in data else old_type
     now = utcnow_iso()
     if "title" in data and data["title"] is not None:
         title = str(data["title"]).strip()
         if not title:
-            raise ValueError("title is required")
+            raise InvalidWorkOrderInput("title is required")
         wo.title = title
     if "description" in data:
         wo.description = data.get("description") or ""
@@ -308,15 +343,22 @@ def update_work_order(
         if src in data:
             setattr(wo, attr, data.get(src) or None if attr != "labour_notes" else (data.get(src) or ""))
     if "labour_minutes" in data and data["labour_minutes"] not in (None, ""):
-        wo.labour_minutes = int(data["labour_minutes"])
-    prev = wo.status
+        try:
+            wo.labour_minutes = int(data["labour_minutes"])
+        except ValueError as exc:
+            raise InvalidWorkOrderInput(str(exc)) from exc
     previous_assignee = wo.assignee_id
-    if "status" in data and data["status"] is not None:
-        apply_status(wo, data["status"], force=force_status)
+    if target != prev:
+        apply_status(wo, target, force=force_status)
+    wo.work_type = new_type
     if "assignee_id" in data or "assigneeId" in data:
         wo.assignee_id = data.get("assignee_id") or data.get("assigneeId") or None
     wo.updated_at = now
-    service.audit(db, "update", actor=actor, user_id=user_id, entity_type="work_order", entity_id=wo.id)
+    detail = {"from": prev, "to": wo.status} if prev != wo.status else {}
+    if old_type != new_type:
+        detail["work_type"] = {"from": old_type, "to": new_type}
+    service.audit(db, "update", actor=actor, user_id=user_id, entity_type="work_order", entity_id=wo.id,
+                  detail=detail or None)
     identity = {"actor": actor, "user_id": user_id, "quiet": not fire_webhooks}
     if wo.status == "closed" and prev != "closed":
         event = WorkOrderClosed(wo.id, now, prev, **identity)

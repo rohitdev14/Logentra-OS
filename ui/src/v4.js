@@ -227,6 +227,7 @@
       q: ui.woQ || "",
       status: ui.woStatus || "",
       priority: ui.woPrio || "",
+      work_type: ui.woType || "",
     };
     cache.list = await api.listWorkOrders(params);
     return cache.list;
@@ -257,6 +258,19 @@
     const overdue = day && day < tiso;
     return { text: text, cls: overdue ? "late" : (day === tiso ? "soon" : "") };
   }
+  const workTypes = {corrective: "Corrective", preventive: "Preventive", inspection: "Inspection", improvement: "Improvement"};
+
+  function typeOptions(selected) {
+    return Object.entries(workTypes).map(([key, title]) =>
+      `<option value="${key}" ${key === selected ? "selected" : ""}>${title}</option>`
+    ).join("");
+  }
+
+  function canSetWorkType() {
+    const me = global.Logbook.getState().me;
+    return can("workorders.assign") && !me?.site_id && !me?.area_id;
+  }
+
   function woCard(w) {
     const prio = w.priority || "medium";
     const due = formatDue(w.due_at);
@@ -269,6 +283,7 @@
       '<div class="row spread" style="margin-bottom:6px"><span class="pill ' + esc(prio) + '">' + esc(prio[0].toUpperCase() + prio.slice(1)) + '</span>' +
       '<span class="tag">' + esc(tag) + '</span></div>' +
       '<div class="ttl">' + esc(w.title) + '</div>' +
+      (w.work_type !== "corrective" && workTypes[w.work_type] ? `<span class="pill">${workTypes[w.work_type]}</span>` : "") +
       '<div class="meta"><span class="avatar sm">' + esc(initials(who)) + '</span> ' + esc(who) +
       '<span class="due ' + dueCls + '">' + esc(dueLabel) + '</span></div></article>';
   }
@@ -311,8 +326,14 @@
           <label class="fld"><span>Search</span>
             <input type="search" id="wo-q" value="${esc(ui.woQ || "")}" placeholder="Tags or titles…">
           </label>
+          <label class="fld"><span>Status</span>
+            <select id="wo-status"><option value="">All statuses</option>${statusOptions(ui.woStatus)}</select>
+          </label>
           <label class="fld"><span>Priority</span>
             <select id="wo-prio"><option value="">All priorities</option>${prioOptions(ui.woPrio || "")}</select>
+          </label>
+          <label class="fld"><span>Type</span>
+            <select id="wo-type"><option value="">All types</option>${typeOptions(ui.woType)}</select>
           </label>
           ${can("workorders.assign") ? '<button class="btn" data-act="wo-rules">Auto-create rules</button>' : ""}
           ${canCreate ? '<button class="btn btn-primary" data-act="wo-new">+ New work order</button>' : ""}
@@ -332,7 +353,67 @@
     `;
   }
 
+  function orderPanels(order) {
+    return (global.Logbook.getState().workOrderPanels || [])
+      .filter(panel => Object.hasOwn(order.extensions || {}, panel.key));
+  }
+
+  function panelContext(order, key) {
+    const L = global.Logbook;
+    return {
+      can, esc, requirements: (L._ui.woRequirements || []).filter(item => item.panel === key),
+      reload: async () => {
+        const refreshed = await global.LogbookAPI.getWorkOrder(order.id);
+        if (L._ui.view === "woDetail" && cache.detail?.id === order.id) {
+          cache.detail = refreshed;
+          L.render();
+        }
+      },
+    };
+  }
+
+  function workOrderHeading(w) {
+    return `
+      <div class="row spread">
+        <div>
+          <h2>${esc(w.title)}</h2>
+          <p class="page-lead">${esc(w.id)} · source ${esc(w.source || "manual")}</p>
+        </div>
+        <div class="row">
+          <button class="btn" data-act="goto" data-view="workorders">← All work orders</button>
+        </div>
+      </div>
+    `;
+  }
+
   function viewWorkOrderDetail() {
+    const order = cache.detail;
+    if (!order) return viewWorkOrderDetails();
+    const ui = global.Logbook._ui;
+    const panels = orderPanels(order);
+    const requirements = ui.woRequirements || [];
+    const notice = requirements.length
+      ? `<ul class="wo-requirements" role="alert">${requirements.map(item => `<li>${esc(item.message)}</li>`).join("")}</ul>`
+      : "";
+    if (!panels.length) return workOrderHeading(order) + notice + viewWorkOrderDetails();
+    const active = panels.find(panel => panel.key === ui.woTab)?.key || "details";
+    const tabs = [{key: "details", title: "Details"}, ...panels];
+    let content = "";
+    if (active === "details") {
+      content = viewWorkOrderDetails();
+    } else {
+      const panel = global.LogentraModules.workOrderPanel(active);
+      content = panel.status === "loaded" ? panel.spec.render(order, panelContext(order, active)) :
+        panel.status === "loading" ? "<p>Loading…</p>" : "<p>This panel is unavailable.</p>";
+    }
+    return workOrderHeading(order) + notice + `<div class="wo-tabs" role="tablist" aria-label="Work order">
+      ${tabs.map(tab => `<button type="button" class="btn" role="tab" data-act="wo-tab" data-tab="${esc(tab.key)}"
+        id="wo-tab-${esc(tab.key)}" aria-controls="wo-tab-content" aria-selected="${tab.key === active}"
+        tabindex="${tab.key === active ? 0 : -1}">${esc(tab.title)}</button>`).join("")}
+    </div><section id="wo-tab-content" role="tabpanel" aria-labelledby="wo-tab-${esc(active)}">${content}</section>`;
+  }
+
+  function viewWorkOrderDetails() {
     const w = cache.detail;
     if (!w) return '<p class="empty">Work order not found. <button class="btn" data-act="goto" data-view="workorders">Back</button></p>';
     const comments = (w.comments || []).map((c) =>
@@ -346,15 +427,6 @@
     ).join("") || "<li class='tiny'>No attachments. Metadata can also be posted via the API.</li>";
     const canMove = can("workorders.create") || can("workorders.assign") || can("workorders.close");
     return `
-      <div class="row spread">
-        <div>
-          <h2>${esc(w.title)}</h2>
-          <p class="page-lead">${esc(w.id)} · source ${esc(w.source || "manual")}</p>
-        </div>
-        <div class="row">
-          <button class="btn" data-act="goto" data-view="workorders">← All work orders</button>
-        </div>
-      </div>
       <div class="card">
         <div class="form-grid">
           <label class="fld"><span>Status</span>
@@ -362,6 +434,9 @@
           </label>
           <label class="fld"><span>Priority</span>
             <select id="wo-d-prio" ${canMove ? "" : "disabled"}>${prioOptions(w.priority)}</select>
+          </label>
+          <label class="fld"><span>Type</span>
+            <select id="wo-d-type" ${canSetWorkType() ? "" : "disabled"}>${typeOptions(w.work_type)}</select>
           </label>
           <label class="fld"><span>Due</span>
             <input type="date" id="wo-d-due" value="${esc((w.due_at || "").slice(0, 10))}" ${canMove ? "" : "disabled"}>
@@ -412,6 +487,7 @@
         <label class="fld"><span>Description</span><textarea id="wo-n-desc" rows="3"></textarea></label>
         <div class="form-grid">
           <label class="fld"><span>Priority</span><select id="wo-n-prio">${prioOptions("medium")}</select></label>
+          ${canSetWorkType() ? `<label class="fld"><span>Type</span><select id="wo-n-type">${typeOptions("corrective")}</select></label>` : ""}
           <label class="fld"><span>Due</span><input type="date" id="wo-n-due"></label>
           <label class="fld"><span>Equipment</span><select id="wo-n-eq">${eqOptions(state, "")}</select></label>
           <label class="fld"><span>Assignee</span><select id="wo-n-assignee">${userOptions("")}</select></label>
@@ -479,7 +555,7 @@
   }
 
   const V4_ACTS = new Set([
-    "wo-new","wo-open","wo-page","wo-create","wo-save","wo-comment","wo-labour","wo-attach","wo-rules",
+    "wo-new","wo-open","wo-tab","wo-page","wo-create","wo-save","wo-comment","wo-labour","wo-attach","wo-rules",
     "wor-create","wor-toggle","wor-del",
   ]);
 
@@ -494,9 +570,18 @@
     const ui = L._ui || (L._ui = {});
     try {
       if (act === "wo-new") { ui.view = "woNew"; if (cache.users.length === 0) await refreshUsers(); L.render(); return true; }
+      if (act === "wo-tab") {
+        ui.woRequirements = [];
+        ui.woTab = el.dataset.tab;
+        L.render();
+        document.getElementById("wo-tab-" + ui.woTab)?.focus();
+        return true;
+      }
       if (act === "wo-open") {
         cache.detail = await api.getWorkOrder(el.dataset.id);
         if (cache.users.length === 0) await refreshUsers();
+        ui.woTab = "details";
+        ui.woRequirements = [];
         ui.view = "woDetail";
         L.render();
         return true;
@@ -516,8 +601,12 @@
           equipment_id: document.getElementById("wo-n-eq").value || null,
           assignee_id: document.getElementById("wo-n-assignee").value || null,
         };
+        const type = document.getElementById("wo-n-type");
+        if (type) body.work_type = type.value;
         const created = await api.createWorkOrder(body);
         cache.detail = created;
+        ui.woTab = "details";
+        ui.woRequirements = [];
         ui.view = "woDetail";
         L.render();
         return true;
@@ -532,11 +621,14 @@
           equipment_id: document.getElementById("wo-d-eq").value || null,
           status: document.getElementById("wo-d-status").value,
         };
+        const type = document.getElementById("wo-d-type");
+        if (type && !type.disabled && type.value !== w.work_type) body.work_type = type.value;
         cache.detail = await api.patchWorkOrder(w.id, body);
         const assignee = document.getElementById("wo-d-assignee").value || null;
         if (can("workorders.assign") && assignee !== (w.assignee_id || null)) {
           cache.detail = await api.assignWorkOrder(w.id, assignee);
         }
+        ui.woRequirements = [];
         L.render();
         return true;
       }
@@ -595,6 +687,15 @@
         return true;
       }
     } catch (e) {
+      if (e.status === 409 && Array.isArray(e.body?.requirements) && cache.detail && ui.view === "woDetail") {
+        ui.woRequirements = e.body.requirements;
+        const available = orderPanels(cache.detail);
+        ui.woTab = e.body.requirements.find(item => available.some(panel => panel.key === item.panel))?.panel || "details";
+        L.render();
+        const status = document.getElementById("wo-d-status");
+        if (status) status.value = cache.detail.status;
+        return true;
+      }
       alert(e.message || String(e));
       return true;
     }
@@ -605,19 +706,39 @@
     const q = document.getElementById("wo-q");
     const st = document.getElementById("wo-status");
     const pr = document.getElementById("wo-prio");
+    const type = document.getElementById("wo-type");
     const L = global.Logbook;
+    const tabList = document.querySelector(".wo-tabs");
+    if (tabList) {
+      tabList.onkeydown = event => {
+        const move = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+        if (!move) return;
+        const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+        const current = tabs.indexOf(event.target);
+        if (current < 0) return;
+        event.preventDefault();
+        tabs[(current + move + tabs.length) % tabs.length].click();
+      };
+      const active = tabList.querySelector('[aria-selected="true"]').dataset.tab;
+      const panel = global.LogentraModules.workOrderPanel(active);
+      if (panel.status === "loaded") {
+        panel.spec.bind?.(document.getElementById("wo-tab-content"), cache.detail, panelContext(cache.detail, active));
+      }
+    }
     if (!q && !st) return;
     const run = async () => {
       const ui = L._ui;
       ui.woQ = q ? q.value : "";
       ui.woStatus = st ? st.value : "";
       ui.woPrio = pr ? pr.value : "";
+      ui.woType = type ? type.value : "";
       ui.woPage = 1;
       await loadWorkOrderList(ui);
       L.render();
     };
     if (q && !q._bound) { q._bound = true; q.addEventListener("change", run); q.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); }); }
     if (st && !st._bound) { st._bound = true; st.addEventListener("change", run); }
+    if (type && !type._bound) { type._bound = true; type.addEventListener("change", run); }
     if (pr && !pr._bound) { pr._bound = true; pr.addEventListener("change", run); }
   }
 

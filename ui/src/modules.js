@@ -3,6 +3,8 @@
 
   const renderers = new Map();
   const scripts = new Map();
+  const panelSpecs = new Map();
+  const panelScripts = new Map();
 
   function register(view, renderFn) {
     if (typeof renderFn !== "function" || renderers.has(view)) {
@@ -29,6 +31,36 @@
     return scripts.get(src);
   }
 
+  function registerWorkOrderPanel(key, spec) {
+    if (typeof key !== "string" || !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(key) ||
+        typeof spec?.render !== "function" || (spec.bind != null && typeof spec.bind !== "function") ||
+        panelSpecs.has(key)) {
+      throw new Error("Invalid or duplicate work order panel: " + key);
+    }
+    panelSpecs.set(key, spec);
+  }
+
+  function moduleScript(item) {
+    return typeof item.script === "string" && item.script.startsWith("/modules/" + item.name + "/") &&
+      /^\/modules\/[a-z][a-z0-9_]*\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.js$/.test(item.script);
+  }
+
+  function mountPanels(panels, refresh) {
+    panelScripts.clear();
+    for (const item of panels || []) {
+      if (!moduleScript(item)) continue;
+      panelScripts.set(item.key, item.script);
+      loadScript(item.script, refresh);
+    }
+  }
+
+  function workOrderPanel(key) {
+    const script = panelScripts.get(key);
+    const spec = script ? panelSpecs.get(key) : undefined;
+    const status = scripts.get(script);
+    return {spec, status: status === "loading" ? "loading" : status === "loaded" && spec ? "loaded" : "failed"};
+  }
+
   function mount(items, views, refresh) {
     const operations = document.getElementById("module-nav-operations");
     const admin = document.getElementById("module-nav-admin");
@@ -46,13 +78,11 @@
       button.textContent = item.label;
       slot.append(button);
 
-      const sameModule = typeof item.script === "string" && item.script.startsWith("/modules/" + item.name + "/");
-      const validScript = sameModule && /^\/modules\/[a-z][a-z0-9_]*\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.js$/.test(item.script);
-      const status = validScript ? loadScript(item.script, refresh) : "";
+      const status = moduleScript(item) ? loadScript(item.script, refresh) : "";
       views[item.view] = renderers.get(item.view) || (() => status === "loading"
         ? "<p>Loading page…</p>" : "<p>This page is unavailable.</p>");
     }
   }
 
-  global.LogentraModules = { register, mount };
+  global.LogentraModules = { register, mount, registerWorkOrderPanel, mountPanels, workOrderPanel };
 })(window);

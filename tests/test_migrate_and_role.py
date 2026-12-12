@@ -21,7 +21,7 @@ from logentra_server.config import load_settings
 from logentra_server.database import MigrationRequired, alembic_config, make_engine, run_migrations
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = "0018_notification_presets, pm_0003_overdue_notice"
+HEAD = "0019_work_order_type, pm_0003_overdue_notice"
 
 
 def cli(*args, db_url, **overrides):

@@ -427,6 +427,7 @@ class ApiKey(Base):
 class WorkOrder(Base):
     __tablename__ = "work_orders"
     __table_args__ = (
+        Index("ix_work_orders_type_status", "work_type", "status"),
         Index("ix_work_orders_status_due", "status", "due_at"),
         Index("ix_work_orders_equipment", "equipment_id"),
         Index("ix_work_orders_assignee", "assignee_id"),
@@ -436,6 +437,7 @@ class WorkOrder(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="open", index=True)
+    work_type: Mapped[str] = mapped_column(Text, nullable=False, default="corrective", server_default="corrective")
     priority: Mapped[str] = mapped_column(Text, nullable=False, default="medium")
     equipment_id: Mapped[str | None] = mapped_column(Text, ForeignKey("equipment.id", ondelete="SET NULL"))
     site_id: Mapped[str | None] = mapped_column(Text, ForeignKey("sites.id", ondelete="SET NULL"))

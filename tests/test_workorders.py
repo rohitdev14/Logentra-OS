@@ -82,6 +82,7 @@ def test_auto_work_order_from_oor(client: TestClient):
     listed = client.get("/api/work-orders?equipment_id=eq_auto&page=1").json()
     assert listed["total"] == 1
     assert "AUTO-1" in listed["items"][0]["title"]
+    assert listed["items"][0]["work_type"] == "corrective"
     # cooldown: a second OOR should not open another
     client.post("/api/readings", json={"equipment_id": "eq_auto", "parameter": "vibration", "value": 10, "ts": "2026-11-22T10:00:00"})
     listed = client.get("/api/work-orders?equipment_id=eq_auto&page=1").json()

@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added a work type to work orders and an extension point that lets modules add close-out requirements, data and a tab to a work order.
+
 - Added four notification rule presets with preview, apply, and removal controls.
 
 - Added daily notification digests for email, the in-app inbox, and chat, with a site-local schedule and work-order and calendar PM snapshots.

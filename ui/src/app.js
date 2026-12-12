@@ -1095,6 +1095,7 @@
     }
     Object.assign(views, window.LogentraQR?.views || {}, window.LogentraShifts?.views || {});
     window.LogentraModules.mount(state.modules, views, renderSoon);
+    window.LogentraModules.mountPanels(state.workOrderPanels, renderSoon);
     const groupMap = { handoverDetail: "handover", shiftHistory: "shiftLog", qrTags: "equipment", recordEdit: "records", woDetail: "workorders", woNew: "workorders", woRules: "workorders", approvalDetail: "approvals" };
     const missingZones = state.meta.sitesMissingTimezone || [];
     const showNotice = window.LogbookAPI && state.auth_mode === "users" && missingZones.length &&

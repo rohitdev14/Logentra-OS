@@ -1183,3 +1183,8 @@ body.login-open .app { display: none; }
   .inbox-panel { position: fixed; right: .5rem; top: auto; margin-top: .4rem; }
   .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
 }
+
+.wo-tabs { display: flex; gap: .45rem; overflow-x: auto; max-width: 100%; padding: .25rem; margin-block: .5rem; }
+.wo-tabs [role="tab"] { flex: 0 0 auto; }
+.wo-tabs [aria-selected="true"] { border-color: var(--ink); font-weight: 700; }
+.wo-requirements { padding: .6rem .8rem .6rem 1.8rem; background: var(--rose-bg); color: var(--rose); border-radius: .4rem; }

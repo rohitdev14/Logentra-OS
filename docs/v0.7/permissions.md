@@ -205,12 +205,12 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | POST | `/api/work-orders` | authenticated | `workorders.create`, scoped |
 | DELETE | `/api/work-orders/{wid}` | object | `work_order.delete`, `users.manage` or `workorders.assign` or `workorders.create`, scoped |
 | GET | `/api/work-orders/{wid}` | object | `work_order.get_work_order`, `workorders.read`, scoped |
-| PATCH | `/api/work-orders/{wid}` | object | `work_order.edit`, `workorders.create` or `workorders.assign`, scoped, assignment requires workorders.assign, closing requires workorders.close |
+| PATCH | `/api/work-orders/{wid}` | object | `work_order.edit`, `workorders.create` or `workorders.assign`, scoped, assignment requires workorders.assign, closing requires workorders.close, changing the work type requires workorders.assign |
 | POST | `/api/work-orders/{wid}/assign` | object | `work_order.assign`, `workorders.assign`, scoped |
 | POST | `/api/work-orders/{wid}/attachments` | object | `work_order.add_attachment`, `workorders.create` or `workorders.assign`, scoped |
 | POST | `/api/work-orders/{wid}/comments` | object | `work_order.add_comment`, `workorders.create` or `workorders.assign` or `workorders.close`, scoped |
 | POST | `/api/work-orders/{wid}/labour` | object | `work_order.add_labour`, `workorders.create` or `workorders.assign`, scoped |
-| POST | `/api/work-orders/{wid}/transition` | object | `work_order.transition`, `workorders.create` or `workorders.assign` or `workorders.close`, scoped, assignment requires workorders.assign, closing requires workorders.close |
+| POST | `/api/work-orders/{wid}/transition` | object | `work_order.transition`, `workorders.create` or `workorders.assign` or `workorders.close`, scoped, assignment requires workorders.assign, closing requires workorders.close, changing the work type requires workorders.assign |
 | GET | `/apple-touch-icon.png` | public |  |
 | GET | `/docs` | public |  |
 | HEAD | `/docs` | public |  |

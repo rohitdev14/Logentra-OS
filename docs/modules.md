@@ -126,3 +126,12 @@ configuration, resolves the destination from the user, and sends a rendered
 message. Keep credentials in the separate write-only secret argument. Avoid
 network calls in event builders and recipient resolution. Installs need a
 configured rule before a registered type sends any message.
+
+
+## Work-order extensions
+
+Set `ModuleManifest.work_order_extensions` to a tuple of `WorkOrderExtension` descriptors from `logentra_server.work_order_extensions`. Each descriptor has a unique `<module>.<name>` key, title, permission, optional `applies(order)` predicate, and a `host` of `work_order`. A module for failure codes, spares or temporary repairs can use this contract.
+
+- `guard(db, order, transition, principal)` returns `Requirement(code, message, panel=None)` values. `Transition(from_status, to_status, forced=False)` describes the request. Guards run before mutations, including for administrator overrides, and must be read-only. An illegal transition is rejected before guards run. Direct creation in the done or closed state is exempt. A blocked transition returns HTTP 409 with `detail` and a `requirements` list of objects containing `code`, `message`, and `panel`.
+- `payload(db, orders)` runs once per applicable batch and returns a mapping from order ID to JSON-compatible data. Keep the hook read-only. Applicable data appears under `extensions` in detail responses when the caller has the extension permission. System webhooks also carry the data without a user permission filter. Omit confidential data that should stay inside the installation.
+- `panel=True` requires a manifest script. Bootstrap lists the visible tabs in `workOrderPanels`. In the script, call `LogentraModules.registerWorkOrderPanel(key, {render, bind})`. The `render(order, ctx)` callback returns HTML and optional `bind(root, order, ctx)` runs after render. Context exposes `can(permission)`, `esc(value)`, panel-specific `requirements`, and `reload()`. For extra data, use the module’s own API via `LogbookAPI.shiftRequest`.

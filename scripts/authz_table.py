@@ -21,7 +21,7 @@ CONDITIONS = {
     "self_or_manage": "own user or unscoped users.manage",
     "table_import": "equipment.write for equipment imports or missing asset creation, unscoped for equipment imports",
     "user_session": "browser user session required",
-    "work_order_fields": "assignment requires workorders.assign, closing requires workorders.close",
+    "work_order_fields": "assignment requires workorders.assign, closing requires workorders.close, changing the work type requires workorders.assign",
 }
 
 

@@ -125,6 +125,7 @@ def open_work_order(db, plan, occurrence, *, fire_webhooks=True):
     values = {
         "title": f"{plan.equipment.tag} · {plan.title}", "description": "\n".join(filter(None, notes)),
         "equipment_id": plan.equipment_id, "priority": plan.priority, "due_at": occurrence.due_at,
+        "work_type": "preventive",
         "assignee_id": assignee.id if assignee and eligible_assignee(assignee, plan.equipment) else None,
     }
     if occurrence.due_meter is not None:
