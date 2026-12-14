@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added the spare parts catalog, with seven standard units, site and area storerooms, and Operations and Admin screens.
+
 - Added repeat-failure notices with adjustable thresholds, a supervisor inbox preset, and a Reliability this week section in the daily digest.
 
 - Added Reliability in Operations with MTBF, MTTR, downtime, availability, Pareto, equipment failure history and site-local CSV exports.

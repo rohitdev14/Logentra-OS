@@ -81,6 +81,8 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         assert client.get(PATH + "/plans").json() == {"plans": []}
         modules = {row["view"]: row for row in client.get("/api/bootstrap").json()["modules"]}
         nav = next(row for row in modules.values() if row["name"] == "pm_schedules")
+        assert modules["spares.parts"]["permission"] == "spares.read"
+        assert modules["spares.setup"]["permission"] == "spares.manage"
         reliability = modules["reliability.codes"]
         assert modules["reliability.summary"]["permission"] == "reliability.read"
         assert (reliability["name"], reliability["label"], reliability["permission"]) == (
@@ -90,7 +92,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         from alembic.script import ScriptDirectory
         from logentra_server.database import alembic_config
 
-        heads = {"pm_0003_overdue_notice", "rel_0002_failure_records"}
+        heads = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0001_catalog"}
         assert set(ScriptDirectory.from_config(alembic_config(settings=settings)).get_heads()) == {
             "0019_work_order_type", *heads,
         }

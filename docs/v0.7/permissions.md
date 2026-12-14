@@ -190,6 +190,17 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | POST | `/api/sites/{sid}/areas` | object | `site.manage`, `users.manage`, unscoped |
 | DELETE | `/api/sites/{sid}/areas/{aid}` | object | `site.manage`, `users.manage`, unscoped |
 | PATCH | `/api/sites/{sid}/areas/{aid}` | object | `site.manage`, `users.manage`, unscoped |
+| GET | `/api/spares/parts` | authenticated | `spares.read`, scoped |
+| POST | `/api/spares/parts` | authenticated | `spares.stock`, unscoped |
+| DELETE | `/api/spares/parts/{id}` | authenticated | `spares.manage`, unscoped |
+| GET | `/api/spares/parts/{id}` | authenticated | `spares.read`, scoped |
+| PATCH | `/api/spares/parts/{id}` | authenticated | `spares.stock`, unscoped |
+| GET | `/api/spares/storerooms` | authenticated | `spares.read`, scoped |
+| POST | `/api/spares/storerooms` | authenticated | `spares.manage`, scoped |
+| PATCH | `/api/spares/storerooms/{id}` | authenticated | `spares.manage`, scoped |
+| GET | `/api/spares/units` | authenticated | `spares.read`, scoped |
+| POST | `/api/spares/units` | authenticated | `spares.manage`, unscoped |
+| PATCH | `/api/spares/units/{code}` | authenticated | `spares.manage`, unscoped |
 | GET | `/api/storage` | authenticated | `settings.manage`, unscoped |
 | PUT | `/api/sync` | authenticated | scoped, permissions depend on the catalog sections submitted |
 | GET | `/api/templates` | authenticated | `templates.read`, scoped |
@@ -237,6 +248,8 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | HEAD | `/modules/pm_schedules` | public |  |
 | GET | `/modules/reliability` | public |  |
 | HEAD | `/modules/reliability` | public |  |
+| GET | `/modules/spares` | public |  |
+| HEAD | `/modules/spares` | public |  |
 | GET | `/openapi.json` | public |  |
 | HEAD | `/openapi.json` | public |  |
 | POST | `/q/login` | public |  |

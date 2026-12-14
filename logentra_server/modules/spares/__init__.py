@@ -1,0 +1,41 @@
+"""Bundled spare parts catalog."""
+
+from pathlib import Path
+
+from logentra_server.modules import ModuleManifest, NavSlot
+from logentra_server.route_policies import authenticated
+
+from .models import SparesBase
+from .router import build_router
+from .seed import seed_demo
+
+ROOT = Path(__file__).resolve().parent
+PREFIX = "/api/spares"
+READ, ISSUE, STOCK, MANAGE = "spares.read", "spares.issue", "spares.stock", "spares.manage"
+
+MANIFEST = ModuleManifest(
+    name="spares",
+    title="Spare parts",
+    # Issue is reserved for the work-order parts feature.
+    permissions=(READ, ISSUE, STOCK, MANAGE),
+    role_grants={"supervisor": (READ, ISSUE, STOCK), "technician": (READ, ISSUE)},
+    router_factory=build_router,
+    route_policies={
+        **{("GET", PREFIX + path): authenticated(READ) for path in ("/units", "/parts", "/parts/{id}", "/storerooms")},
+        ("POST", PREFIX + "/parts"): authenticated(STOCK, scoped=False),
+        ("PATCH", PREFIX + "/parts/{id}"): authenticated(STOCK, scoped=False),
+        ("DELETE", PREFIX + "/parts/{id}"): authenticated(MANAGE, scoped=False),
+        ("POST", PREFIX + "/units"): authenticated(MANAGE, scoped=False),
+        ("PATCH", PREFIX + "/units/{code}"): authenticated(MANAGE, scoped=False),
+        ("POST", PREFIX + "/storerooms"): authenticated(MANAGE),
+        ("PATCH", PREFIX + "/storerooms/{id}"): authenticated(MANAGE),
+    },
+    metadata=SparesBase.metadata,
+    versions_path=ROOT / "versions",
+    seed_demo=seed_demo,
+    guide_pages=(ROOT.parents[2] / "docs/guide/14-spare-parts.md",),
+    nav=(NavSlot("operations", "spares.parts", "Spare parts", READ),
+         NavSlot("admin", "spares.setup", "Spare parts setup", MANAGE)),
+    assets_path=ROOT / "assets",
+    script="spares.js",
+)

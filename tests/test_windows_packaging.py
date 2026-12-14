@@ -37,7 +37,10 @@ def test_pyinstaller_spec_includes_runtime_assets():
                   "logentra_server/modules/pm_schedules/assets/*.js",
                   "logentra_server/modules/reliability/__init__.py",
                   "logentra_server/modules/reliability/versions/*.py",
-                  "logentra_server/modules/reliability/assets/*.js"):
+                  "logentra_server/modules/reliability/assets/*.js",
+                  "logentra_server/modules/spares/__init__.py",
+                  "logentra_server/modules/spares/versions/*.py",
+                  "logentra_server/modules/spares/assets/*.js"):
         assert asset in spec
     assert "APP_VERSION" in spec
 

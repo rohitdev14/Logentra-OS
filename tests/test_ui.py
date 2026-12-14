@@ -1689,3 +1689,103 @@ def test_reliability_operations_reports(tmp_path, unused_tcp_port):
             browser.close()
     finally:
         server.should_exit = True
+
+
+def test_spares_catalog_and_setup_on_mobile(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(tmp_path / "spares.db", unused_tcp_port, role="web", auth_mode="users",
+                           bootstrap_admin_username="admin", bootstrap_admin_password="northbrook-pass")
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            login = api.post("/api/auth/login", json={"username": "admin", "password": "northbrook-pass"})
+            headers = {"Authorization": "Bearer " + login.json()["token"]}
+            for name, role in (("lead", "supervisor"), ("tech", "technician"), ("viewer", "viewer")):
+                result = api.post("/api/users", headers=headers,
+                                  json={"username": name, "role": role, "password": "northbrook-pass"})
+                assert result.status_code == 201, result.text
+            site = api.post("/api/sites", headers=headers,
+                            json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]})
+            assert site.status_code == 201, site.text
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.goto(url)
+            nav = page.get_by_role("button", name="Spare parts", exact=True)
+            admin = page.get_by_role("button", name="Spare parts setup", exact=True)
+
+            def sign_in(username):
+                page.locator("#login-user").fill(username)
+                page.locator("#login-pass").fill("northbrook-pass")
+                page.get_by_role("button", name="Sign in", exact=True).click()
+                expect(page.locator("#login-gate")).to_be_hidden()
+
+            sign_in("admin")
+            expect(nav).to_be_visible()
+            admin.focus()
+            page.keyboard.press("Enter")
+            setup = page.locator('[data-spares="setup"]')
+            setup.get_by_role("button", name="Add storeroom").click()
+            expect(setup.get_by_label("Storeroom code")).to_be_focused()
+            setup.get_by_label("Storeroom code").fill("pump-crib")
+            setup.get_by_label("Name", exact=True).fill("Pump crib")
+            setup.get_by_label("Site", exact=True).select_option(label="Northbrook Works")
+            setup.get_by_label("Area", exact=True).select_option(label="Pump House")
+            setup.get_by_role("button", name="Save", exact=True).click()
+            expect(setup.get_by_role("cell", name="PUMP-CRIB", exact=True)).to_be_visible()
+            setup.get_by_role("button", name="Add unit").click()
+            setup.get_by_label("Unit code").fill("roll")
+            setup.get_by_label("Label", exact=True).fill("Roll")
+            setup.get_by_label("Decimals").fill("2")
+            setup.get_by_role("button", name="Save", exact=True).click()
+            expect(setup.get_by_role("cell", name="Roll", exact=True)).to_be_visible()
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.locator("#logout-btn").click()
+
+            sign_in("lead")
+            expect(admin).to_have_count(0)
+            nav.click()
+            catalog = page.locator('[data-spares="parts"]')
+            catalog.get_by_role("button", name="New part").click()
+            catalog.get_by_label("Part number", exact=True).fill("P-101-SEAL")
+            catalog.get_by_label("Name", exact=True).fill("Seal kit")
+            catalog.get_by_label("Unit", exact=True).select_option("roll")
+            catalog.get_by_role("button", name="Save", exact=True).click()
+            expect(catalog.get_by_role("cell", name="P-101-SEAL", exact=True)).to_be_visible()
+            catalog.get_by_role("button", name="Edit", exact=True).click()
+            catalog.get_by_label("Name", exact=True).fill("Mechanical seal")
+            catalog.get_by_role("button", name="Save", exact=True).click()
+            expect(catalog.get_by_role("cell", name="Mechanical seal", exact=True)).to_be_visible()
+            catalog.get_by_role("button", name="Retire", exact=True).click()
+            expect(catalog.get_by_role("cell", name="Retired", exact=True)).to_be_visible()
+            catalog.get_by_label("Search parts").fill("unmatched")
+            catalog.get_by_label("Search parts").press("Enter")
+            expect(catalog.get_by_text("No parts match these filters.")).to_be_visible()
+            catalog.get_by_label("Search parts").fill("p-101")
+            catalog.get_by_label("Search parts").press("Enter")
+            expect(catalog.get_by_role("cell", name="Mechanical seal", exact=True)).to_be_visible()
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.locator("#logout-btn").click()
+
+            sign_in("tech")
+            nav.click()
+            expect(catalog.get_by_role("cell", name="Mechanical seal", exact=True)).to_be_visible()
+            expect(catalog.get_by_role("button", name="New part")).to_have_count(0)
+            expect(catalog.get_by_role("button", name="Edit")).to_have_count(0)
+            page.locator("#logout-btn").click()
+            sign_in("viewer")
+            expect(nav).to_have_count(0)
+            expect(admin).to_have_count(0)
+            browser.close()
+    finally:
+        server.should_exit = True

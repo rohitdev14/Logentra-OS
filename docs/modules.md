@@ -4,7 +4,7 @@ An installation can enable trusted Python packages through `modules.enabled`.
 Put bundled packages under `logentra_server/modules/<name>/`. Add directories
 containing external module packages to `modules.search_paths`. The environment
 equivalents are `LOGENTRA_MODULES` and `LOGENTRA_MODULES_PATH`, both comma-separated.
-The bundled `pm_schedules` and `reliability` modules are enabled when the list is omitted.
+The bundled `pm_schedules`, `reliability` and `spares` modules are enabled when the list is omitted.
 An explicit list replaces the default. Use `modules.enabled: []` or an empty
 `LOGENTRA_MODULES` for a fresh core-only installation.
 Module names are stable lowercase slugs. The server imports only enabled
@@ -13,7 +13,7 @@ packages and rejects unknown names and ambiguous package locations.
 Export a `MANIFEST` using `logentra_server.modules.ModuleManifest` from the
 package's `__init__.py`. The registry is process-wide. Use a single module
 configuration per server process and configure web, worker and migration commands
-consistently. After applying migrations for `pm_schedules` or `reliability`,
+consistently. After applying migrations for `pm_schedules`, `reliability` or `spares`,
 keep the module enabled for that database. Removing it makes revision checking
 raise `MigrationRequired` and leaves the migration command unable to locate the
 applied revision. Re-enable the module in the same configuration for both the
@@ -198,3 +198,28 @@ supervisors. The `reliability.week` daily digest section shows pooled failures a
 downtime from local Monday at midnight through the digest run, using the
 recipient's or room rule's location. Both require `reliability.read` for user
 recipients. A matching rule is needed for delivery. Demo mode never sends.
+
+## Spare parts
+
+The bundled `spares` module manages an installation-wide parts catalog and units
+of measure. Storeroom visibility and writes follow the caller's site and area.
+Storerooms without a site are visible to unscoped users.
+
+The API lives under `/api/spares`. `GET /parts` supports pagination, search,
+category, unit and active filters. Use `POST /parts` and `GET`, `PATCH` or
+`DELETE /parts/{id}` to manage entries. Units and storerooms have list,
+create and patch routes at `/units` and `/storerooms`. Unit and storeroom
+codes are fixed after creation.
+
+- `spares.read` opens the Spare parts screen and reads all three lists.
+- `spares.stock` lets unscoped users create and edit parts.
+- `spares.manage` manages storerooms and lets unscoped users manage units and delete parts.
+- `spares.issue` is reserved for work-order parts.
+
+Supervisors receive read, stock and issue permissions. Technicians receive
+read and issue permissions. Administrators receive all four.
+
+Stock checks belong in `catalog.part_has_movements`, `catalog.unit_has_movements`
+and `catalog.storeroom_has_balance`. Each currently returns false. The migration
+creates the catalog tables and seeds standard units and the `negative_stock`
+setting for later use.

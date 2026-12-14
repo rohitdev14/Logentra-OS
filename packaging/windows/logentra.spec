@@ -43,6 +43,9 @@ datas += [
     (str(root / "logentra_server/modules/reliability/__init__.py"), "logentra_server/modules/reliability"),
     (str(root / "logentra_server/modules/reliability/versions/*.py"), "logentra_server/modules/reliability/versions"),
     (str(root / "logentra_server/modules/reliability/assets/*.js"), "logentra_server/modules/reliability/assets"),
+    (str(root / "logentra_server/modules/spares/__init__.py"), "logentra_server/modules/spares"),
+    (str(root / "logentra_server/modules/spares/versions/*.py"), "logentra_server/modules/spares/versions"),
+    (str(root / "logentra_server/modules/spares/assets/*.js"), "logentra_server/modules/spares/assets"),
 ]
 datas += collect_data_files("tzdata")
 hidden = ["sqlalchemy.dialects.sqlite", "sqlalchemy.dialects.sqlite.pysqlite", "tzdata"]
