@@ -41,6 +41,14 @@ In **Stock**, choose a part and location after selecting an action. Enter quanti
 
 Use **Movements** to filter by part, storeroom, kind or UTC date. Each row shows the balance immediately after that change. Correct errors with another movement. Once there is history, the part's unit and its decimal places are fixed. Retire the part to keep its history. A retired part can only be adjusted to zero. Empty a storeroom before deactivating it.
 
+### Issue or return parts on a work order
+
+Open the work order and choose **Parts**. Select **Add part**, choose a part and storeroom, and enter the quantity to issue. The storeroom picker shows on-hand stock. If other work orders for the same equipment used the part, it may appear among the suggestions.
+
+Choose **Return** beside a row to put stock back into its original storeroom. You can return up to the amount still issued for that part and storeroom on the order. Work orders marked **Done** accept late entries. **Closed** orders show parts in read-only mode.
+
+The **Movements** tab records each issue and return. Deleting a work order removes the link from its movements. The movements, original work-order reference and stock balances are preserved.
+
 ### Review negative balances and integrity
 
 By default a movement can leave negative stock and the screen flags it. An installation-wide administrator can open **Spare parts setup**, select **Block** under **Negative stock** and choose **Save policy**. A refused movement reports the available quantity.

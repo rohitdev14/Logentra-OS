@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added a Parts tab to work orders for issuing and returning spare parts, with net quantities and links to the stock ledger.
+
 - Added spare parts stock by storeroom, movement history, counts, transfers, minimum and reorder levels, negative-stock controls and balance checks with rebuild.
 
 - Added the spare parts catalog, with seven standard units, site and area storerooms, and Operations and Admin screens.

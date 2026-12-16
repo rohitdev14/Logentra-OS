@@ -142,11 +142,11 @@ def test_integrity(client, pair):
 def test_demo_stock(client):
     assert client.post("/api/demo").status_code == 200
     assert client.get(BASE + "/stock?below_minimum=true").json()["total"] == 2
-    assert client.get(MOVES).json()["total"] == 14
+    assert client.get(MOVES).json()["total"] == 17
     for pid in (part(client)["id"], "part_demo_01"):
         post(client, "/movements", part_id=pid, storeroom_id="sto_demo_crib", kind="receipt", quantity=1)
     with client.app.state.SessionLocal.begin() as db:
         MANIFEST.seed_demo(modules.DemoContext(db, client.app.state.storage, "demo", None, ()))
-    assert client.get(MOVES).json()["total"] == 16
+    assert client.get(MOVES).json()["total"] == 19
     assert client.get(MOVES + "?kind=receipt").json()["total"] == 2
     assert client.get(BASE + "/integrity").json()["ok"]

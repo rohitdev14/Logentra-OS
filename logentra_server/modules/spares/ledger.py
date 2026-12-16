@@ -9,9 +9,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 
 from logentra_server import authz
+from logentra_server.models import AuditLog, WorkOrder
 from logentra_server.pagination import clamp_page, page_result
 from logentra_server.service import audit
-from logentra_server.utils import uid, utcnow_iso
+from logentra_server.utils import loads, uid, utcnow_iso
 from .catalog import _required, _text, _flush
 from .models import Movement, Part, Setting, StockLevel, Storeroom, Unit
 
@@ -161,6 +162,7 @@ def move(
     reference=None,
     note=None,
     idempotency_key=None,
+    work_order_id=None,
 ):
     transfer = kind == "transfer"
     count = kind == "count"
@@ -179,9 +181,17 @@ def move(
     if count:
         reason = "count"
     stored_kind = "transfer_out" if transfer else "adjustment" if count else kind
+    order = None
+    if work_order_id is not None:
+        order = db.query(WorkOrder).filter_by(id=work_order_id).populate_existing().with_for_update().first()
+        authz.require_object(db, principal, "work_order", _required(order, "Work order"), "edit")
+    fingerprint = [kind, part_id, storeroom_id, amount]
     if idempotency_key is not None:
         if not idempotency_key.strip() or len(idempotency_key) > 80:
             raise HTTPException(400, "Key must contain 1 to 80 characters")
+        if db.get_bind().dialect.name == "postgresql":
+            # One key namespace across movements and unchanged counts.
+            db.execute(select(func.pg_advisory_xact_lock(func.hashtext("spares:" + idempotency_key))))
         old = db.query(Movement).filter_by(idempotency_key=idempotency_key).first()
         if old:
             paired = (
@@ -193,7 +203,7 @@ def move(
                 old.balance_after_milli
                 if old.is_count
                 else -old.quantity_milli
-                if old.transfer_id
+                if old.transfer_id or old.kind == "issue"
                 else old.quantity_milli
             )
             if (
@@ -204,22 +214,65 @@ def move(
                 paired and paired.storeroom_id,
                 original,
                 old.reason,
-            ) != (stored_kind, count, part_id, storeroom_id, to_storeroom_id, amount, reason):
+                old.work_order_id,
+            ) != (stored_kind, count, part_id, storeroom_id, to_storeroom_id, amount, reason, work_order_id):
                 raise HTTPException(409, "Key already used for a different movement")
             return result([old, paired] if paired else [old]), 200
-    fields = dict(reference=_text(reference, "Reference", 80), note=_text(note, "Note", 500))
+        saved = (
+            db.query(AuditLog)
+            .filter_by(
+                action="spares_idempotency", entity_type="spares_idempotency", entity_id=idempotency_key
+            )
+            .first()
+        )
+        if saved:
+            detail = loads(saved.detail)
+            if detail["request"] != fingerprint:
+                raise HTTPException(409, "Key already used for a different movement")
+            return detail["response"], 200
+    if order is not None:
+        if order.status == "closed":
+            raise HTTPException(409, "Work order is closed")
+        if not part.active or not room.active:
+            raise HTTPException(409, "Part or storeroom is inactive")
+        if kind == "return":
+            available = (
+                -db.query(func.coalesce(func.sum(Movement.quantity_milli), 0))
+                .filter_by(work_order_id=order.id, part_id=part_id, storeroom_id=storeroom_id)
+                .filter(Movement.kind.in_(("issue", "return")))
+                .scalar()
+            )
+            if amount > available:
+                raise HTTPException(409, f"Returnable quantity: {units(max(0, available))}")
+        reference = order.id
+    fields = dict(
+        work_order_id=work_order_id,
+        reference=_text(reference, "Reference", 80),
+        note=_text(note, "Note", 500),
+    )
     if count:
         if not part.active or not room.active:
             raise HTTPException(409, "Cannot count inactive stock")
         current = db.get(StockLevel, (part_id, storeroom_id), with_for_update=True)
         amount -= current.on_hand_milli if current else 0
         if not amount:
-            return dict(
+            response = dict(
                 unchanged=True,
                 negative=False,
                 movements=[],
                 balances={storeroom_id: units(current.on_hand_milli if current else 0)},
-            ), 201
+            )
+            if idempotency_key is not None:
+                audit(
+                    db,
+                    "spares_idempotency",
+                    actor=principal.actor,
+                    user_id=principal.user_id,
+                    entity_type="spares_idempotency",
+                    entity_id=idempotency_key,
+                    detail={"request": fingerprint, "response": response},
+                )
+            return response, 201
     link = uid("trf") if transfer else None
     first = post(
         db,
@@ -227,7 +280,7 @@ def move(
         part=part,
         storeroom=room,
         principal=principal,
-        quantity_milli=-amount if transfer else amount,
+        quantity_milli=-amount if transfer or kind == "issue" else amount,
         reason=reason,
         is_count=count,
         transfer_id=link,
@@ -322,8 +375,10 @@ def stock(db, principal, part_id, storeroom_id, q, below_minimum, page, page_siz
     return paginate(query.order_by(Part.part_key, Storeroom.code), page, page_size, stock_view)
 
 
-def history(db, principal, part_id, storeroom_id, kind, start, end, page, page_size):
+def history(db, principal, part_id, storeroom_id, kind, start, end, page, page_size, work_order_id=None):
     query = scoped(db, principal, Movement, part_id, storeroom_id)
+    if work_order_id:
+        query = query.filter(Movement.work_order_id == work_order_id)
     if kind:
         query = query.filter(Movement.kind == kind)
     for upper, raw in ((False, start), (True, end)):

@@ -8,6 +8,7 @@ from logentra_server.route_policies import authenticated
 from .models import SparesBase
 from .router import build_router
 from .seed import seed_demo
+from .workorders import EDIT_PERMISSIONS, EXTENSION
 
 ROOT = Path(__file__).resolve().parent
 PREFIX = "/api/spares"
@@ -16,11 +17,14 @@ READ, ISSUE, STOCK, MANAGE = "spares.read", "spares.issue", "spares.stock", "spa
 MANIFEST = ModuleManifest(
     name="spares",
     title="Spare parts",
-    # Issue is reserved for the work-order parts feature.
     permissions=(READ, ISSUE, STOCK, MANAGE),
     role_grants={"supervisor": (READ, ISSUE, STOCK), "technician": (READ, ISSUE)},
     router_factory=build_router,
+    work_order_extensions=(EXTENSION,),
     route_policies={
+        ("GET", PREFIX + "/work-orders/{wid}/parts"): authenticated(READ, "workorders.read"),
+        ("POST", PREFIX + "/work-orders/{wid}/parts"): authenticated(ISSUE, any_of=EDIT_PERMISSIONS),
+        ("POST", PREFIX + "/work-orders/{wid}/parts/return"): authenticated(ISSUE, any_of=EDIT_PERMISSIONS),
         **{
             ("GET", PREFIX + path): authenticated(READ)
             for path in (

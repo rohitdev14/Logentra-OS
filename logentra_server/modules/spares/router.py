@@ -5,7 +5,8 @@ from typing import Any, ClassVar, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError, model_validator
 
-from . import catalog, ledger
+from . import catalog, ledger, workorders
+from logentra_server import authz
 
 
 class Body(BaseModel):
@@ -89,6 +90,14 @@ class Move(Body):
     quantity: Any
     reason: str | None = None
     reference: str | None = None
+    note: str | None = None
+    idempotency_key: str | None = None
+
+
+class WorkOrderMovement(Body):
+    part_id: str
+    storeroom_id: str
+    quantity: Any
     note: str | None = None
     idempotency_key: str | None = None
 
@@ -228,6 +237,7 @@ def build_router(get_db, get_principal, settings, storage):
         part_id: str = "",
         storeroom_id: str = "",
         kind: str = "",
+        work_order_id: str = "",
         start: str = Query("", alias="from"),
         to: str = "",
         page: int = 1,
@@ -235,7 +245,9 @@ def build_router(get_db, get_principal, settings, storage):
         db=session,
         identity=principal,
     ):
-        return ledger.history(db, identity, part_id, storeroom_id, kind, start, to, page, page_size)
+        return ledger.history(
+            db, identity, part_id, storeroom_id, kind, start, to, page, page_size, work_order_id
+        )
 
     @router.get("/settings")
     def settings_view(db=session):
@@ -256,5 +268,25 @@ def build_router(get_db, get_principal, settings, storage):
         result = ledger.integrity(db, identity)
         db.commit()
         return result
+
+    @router.get("/work-orders/{wid}/parts")
+    def work_order_parts(wid: str, db=session, identity=principal):
+        return workorders.detail(db, identity, wid)
+
+    def post_work_order(kind, wid, body, response, db, identity):
+        authz.require_object(db, identity, "work_order", wid, "edit")
+        result, response.status_code = ledger.move(
+            db, identity, kind=kind, work_order_id=wid, **body.model_dump()
+        )
+        db.commit()
+        return result
+
+    @router.post("/work-orders/{wid}/parts", status_code=201)
+    def issue_part(wid: str, body: WorkOrderMovement, response: Response, db=session, identity=principal):
+        return post_work_order("issue", wid, body, response, db, identity)
+
+    @router.post("/work-orders/{wid}/parts/return", status_code=201)
+    def return_part(wid: str, body: WorkOrderMovement, response: Response, db=session, identity=principal):
+        return post_work_order("return", wid, body, response, db, identity)
 
     return router
