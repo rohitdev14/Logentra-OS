@@ -3,8 +3,8 @@
 from logentra_server.auth import Principal
 from logentra_server.models import Area, Site
 
-from . import catalog
-from .models import Part, Storeroom, Unit
+from . import catalog, ledger
+from .models import Movement, StockLevel, Part, Storeroom, Unit
 
 PARTS = (
     ("BRG-6205", "Ball bearing 6205-2RS", "Bearings", "ea"),
@@ -31,17 +31,30 @@ def seed_demo(context):
     area = db.get(Area, "area_nbk_1")
     rooms = (
         ("sto_demo_main", "MAIN", "Main storeroom", None),
-        ("sto_demo_crib", "PUMP-CRIB", "Pump House crib", area.id if area and site and area.site_id == site.id else None),
+        (
+            "sto_demo_crib",
+            "PUMP-CRIB",
+            "Pump House crib",
+            area.id if area and site and area.site_id == site.id else None,
+        ),
     )
     for identifier, code, name, area_id in rooms:
         existing = db.get(Storeroom, identifier)
         collision = db.query(Storeroom.id).filter_by(code=catalog.normalise_key(code)).first()
         if collision and collision.id != identifier:
             continue
-        values = {"name": name, "site_id": site.id if site else None, "area_id": area_id, "active": True, "note": None}
+        values = {
+            "name": name,
+            "site_id": site.id if site else None,
+            "area_id": area_id,
+            "active": True,
+            "note": None,
+        }
         if existing is None:
             values["code"] = code
-        catalog.save_storeroom(db, values, principal, existing.id if existing else None, reserved_id=identifier)
+        catalog.save_storeroom(
+            db, values, principal, existing.id if existing else None, reserved_id=identifier
+        )
 
     for index, (number, name, category, code) in enumerate(PARTS, start=1):
         identifier = f"part_demo_{index:02}"
@@ -50,6 +63,53 @@ def seed_demo(context):
         unit = db.get(Unit, code)
         if (collision and collision.id != identifier) or not unit or not unit.active:
             continue
-        catalog.save_part(db, {"part_number": number, "name": name, "category": category, "unit_code": code,
-                               "active": True, "description": None, "manufacturer": None, "manufacturer_part_number": None},
-                          principal, existing.id if existing else None, reserved_id=identifier)
+        catalog.save_part(
+            db,
+            {
+                "part_number": number,
+                "name": name,
+                "category": category,
+                "unit_code": code,
+                "active": True,
+                "description": None,
+                "manufacturer": None,
+                "manufacturer_part_number": None,
+            },
+            principal,
+            existing.id if existing else None,
+            reserved_id=identifier,
+        )
+        room_id = rooms[index % 2][0]
+        room = db.get(Storeroom, room_id)
+        if not room or not room.active:
+            continue
+        # Never replace a baseline once a user has built history on it.
+        pair = dict(part_id=identifier, storeroom_id=room_id)
+        history = db.query(Movement).filter_by(**pair)
+        level = db.get(StockLevel, (identifier, room_id))
+        if not level and history.first():
+            continue
+        if level:
+            opening = history.filter_by(demo_opening=True, reason="opening").first()
+            if not opening or history.count() != 1:
+                continue
+            limits = (level.min_milli, level.reorder_milli)
+            history.filter_by(id=opening.id).delete()
+            db.delete(level)
+            db.flush()
+        else:
+            limits = (3000, 6000) if index <= 5 else (None, None)
+        amount = {2: 1000, 3: 2000, 11: 12500, 12: 40000}.get(index, 8000)
+        ledger.post(
+            db,
+            kind="adjustment",
+            part=db.get(Part, identifier),
+            storeroom=room,
+            quantity_milli=amount,
+            principal=principal,
+            reason="opening",
+            demo_opening=True,
+        )
+        level = db.get(StockLevel, (identifier, room_id))
+        level.min_milli, level.reorder_milli = limits
+        db.flush()

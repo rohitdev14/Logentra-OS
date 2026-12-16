@@ -92,7 +92,7 @@ def test_default_and_explicit_off(settings, tmp_path, monkeypatch):
         from alembic.script import ScriptDirectory
         from logentra_server.database import alembic_config
 
-        heads = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0001_catalog"}
+        heads = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0002_stock_ledger"}
         assert set(ScriptDirectory.from_config(alembic_config(settings=settings)).get_heads()) == {
             "0019_work_order_type", *heads,
         }

@@ -1,9 +1,9 @@
 """Persistence owned by the spare parts catalog."""
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Text
+from sqlalchemy import false, BigInteger, CheckConstraint, ForeignKey, Index, Integer, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from logentra_server.models import Area, Site
+from logentra_server.models import Area, Site, User, WorkOrder
 
 
 class SparesBase(DeclarativeBase):
@@ -67,3 +67,55 @@ class Setting(SparesBase):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[str] = mapped_column(Text)
+
+
+class StockLevel(SparesBase):
+    __tablename__ = "spares_stock_levels"
+    __table_args__ = (
+        CheckConstraint("min_milli >= 0", name="ck_spares_min"),
+        CheckConstraint("reorder_milli >= 0", name="ck_spares_reorder"),
+        Index("ix_spares_levels_room", "storeroom_id"),
+    )
+    part_id: Mapped[str] = mapped_column(ForeignKey(Part.id, ondelete="RESTRICT"), primary_key=True)
+    storeroom_id: Mapped[str] = mapped_column(ForeignKey(Storeroom.id, ondelete="RESTRICT"), primary_key=True)
+    on_hand_milli: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    min_milli: Mapped[int | None]
+    reorder_milli: Mapped[int | None]
+    updated_at: Mapped[str] = mapped_column(Text)
+
+
+class Movement(SparesBase):
+    __tablename__ = "spares_movements"
+    __table_args__ = (
+        CheckConstraint(
+            "quantity_milli <> 0 AND (kind = 'adjustment' OR "
+            "(kind IN ('receipt','return','transfer_in') AND quantity_milli > 0) OR "
+            "(kind IN ('issue','transfer_out') AND quantity_milli < 0))",
+            name="ck_spares_sign",
+        ),
+        Index("ix_spares_running", "part_id", "storeroom_id", "id"),
+        Index("ix_spares_work_order", "work_order_id"),
+        Index("ix_spares_created", "created_at"),
+        Index("ix_spares_transfer", "transfer_id"),
+        {"sqlite_autoincrement": True},
+    )
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    part_id: Mapped[str] = mapped_column(ForeignKey(Part.id, ondelete="RESTRICT"))
+    storeroom_id: Mapped[str] = mapped_column(ForeignKey(Storeroom.id, ondelete="RESTRICT"))
+    kind: Mapped[str] = mapped_column(Text)
+    quantity_milli: Mapped[int] = mapped_column(BigInteger)
+    balance_after_milli: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str | None] = mapped_column(Text)
+    reference: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    work_order_id: Mapped[str | None] = mapped_column(ForeignKey(WorkOrder.id, ondelete="SET NULL"))
+    transfer_id: Mapped[str | None] = mapped_column(Text)
+    idempotency_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    demo_opening: Mapped[bool] = mapped_column(server_default=false())
+    # Distinguish absolute counts from signed adjustments with reason count.
+    is_count: Mapped[bool] = mapped_column(server_default=false())
+    actor: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey(User.id, ondelete="SET NULL"))
+    created_at: Mapped[str] = mapped_column(Text)

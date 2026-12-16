@@ -219,7 +219,20 @@ codes are fixed after creation.
 Supervisors receive read, stock and issue permissions. Technicians receive
 read and issue permissions. Administrators receive all four.
 
-Stock checks belong in `catalog.part_has_movements`, `catalog.unit_has_movements`
-and `catalog.storeroom_has_balance`. Each currently returns false. The migration
-creates the catalog tables and seeds standard units and the `negative_stock`
-setting for later use.
+Migration `spares_0002_stock_ledger` adds immutable movements and derived
+stock levels keyed by part and storeroom. Only the demo loader resets isolated
+demo openings. Quantities are integer thousandths internally. API clients
+send numbers or decimal strings in the part's unit.
+
+- Read scoped balances at `GET /stock` and history at `GET /movements`.
+  Parts support `below_minimum` and `storeroom_id` filters and scoped totals.
+- With `spares.stock`, use `PUT /stock/levels` to set or clear minimum and
+  reorder quantities. Post a receipt, signed adjustment, transfer or absolute
+  count to `POST /movements` with `part_id`, `storeroom_id`, `kind` and
+  `quantity`. Transfers also require `to_storeroom_id`. Reuse the same
+  `idempotency_key` when retrying a movement.
+- Read `negative_stock` at `GET /settings`. Unscoped administrators can
+  switch from `allow` to `block` with `PATCH /settings`, compare balances
+  at `GET /integrity` and restore them using `POST /integrity/rebuild`.
+  The rebuild reports any discrepancy in the last journal entry without
+  changing that entry.

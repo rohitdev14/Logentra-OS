@@ -1,11 +1,11 @@
 """HTTP routes for the spare parts catalog."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError, model_validator
 
-from . import catalog
+from . import catalog, ledger
 
 
 class Body(BaseModel):
@@ -73,6 +73,30 @@ class StoreroomCreate(StoreroomChange):
     name: str
 
 
+class Levels(Body):
+    nullable = frozenset({"minimum", "reorder_quantity"})
+    part_id: str
+    storeroom_id: str
+    minimum: Any = None
+    reorder_quantity: Any = None
+
+
+class Move(Body):
+    kind: Literal["receipt", "adjustment", "transfer", "count"]
+    part_id: str
+    storeroom_id: str
+    to_storeroom_id: str | None = None
+    quantity: Any
+    reason: str | None = None
+    reference: str | None = None
+    note: str | None = None
+    idempotency_key: str | None = None
+
+
+class Policy(Body):
+    negative_stock: Literal["allow", "block"]
+
+
 def _active(value):
     if not value or not value.strip():
         return None
@@ -103,25 +127,48 @@ def build_router(get_db, get_principal, settings, storage):
         return result
 
     @router.get("/parts")
-    def parts(q: str = "", category: str = "", unit: str = "", active: str | None = None,
-              page: str = "", page_size: str = "", db=session):
+    def parts(
+        q: str = "",
+        category: str = "",
+        unit: str = "",
+        active: str | None = None,
+        page: str = "",
+        page_size: str = "",
+        below_minimum: bool | None = None,
+        storeroom_id: str = "",
+        db=session,
+        identity=principal,
+    ):
         try:
             number = int(page.strip()) if page.strip() else 1
             size = int(page_size.strip()) if page_size.strip() else 50
         except ValueError:
             raise HTTPException(400, "Page and page size must be integers") from None
-        return catalog.parts(db, q=q.strip(), category=category.strip(), unit=unit.strip(),
-                             active=_active(active), page=number, page_size=size)
+        return catalog.parts(
+            db,
+            principal=identity,
+            below_minimum=below_minimum,
+            storeroom_id=storeroom_id,
+            q=q.strip(),
+            category=category.strip(),
+            unit=unit.strip(),
+            active=_active(active),
+            page=number,
+            page_size=size,
+        )
 
     @router.post("/parts", status_code=201)
     def create_part(body: PartCreate, db=session, identity=principal):
         result = catalog.save_part(db, body.model_dump(exclude_unset=True), identity)
         db.commit()
-        return result
+        return dict(result, stock=[])
 
     @router.get("/parts/{id}")
-    def get_part(id: str, db=session):
-        return catalog.get_part(db, id)
+    def get_part(id: str, db=session, identity=principal):
+        return dict(
+            catalog.get_part(db, id),
+            stock=[ledger.stock_view(*r) for r in ledger.scoped(db, identity, ledger.StockLevel, id)],
+        )
 
     @router.patch("/parts/{id}")
     def patch_part(id: str, body: PartChange, db=session, identity=principal):
@@ -148,6 +195,65 @@ def build_router(get_db, get_principal, settings, storage):
     @router.patch("/storerooms/{id}")
     def patch_storeroom(id: str, body: StoreroomChange, db=session, identity=principal):
         result = catalog.save_storeroom(db, body.model_dump(exclude_unset=True), identity, id)
+        db.commit()
+        return result
+
+    @router.get("/stock")
+    def stock(
+        part_id: str = "",
+        storeroom_id: str = "",
+        q: str = "",
+        below_minimum: bool | None = None,
+        page: int = 1,
+        page_size: int = 50,
+        db=session,
+        identity=principal,
+    ):
+        return ledger.stock(db, identity, part_id, storeroom_id, q, below_minimum, page, page_size)
+
+    @router.put("/stock/levels")
+    def levels(body: Levels, db=session, identity=principal):
+        result = ledger.levels(db, identity, **body.model_dump(exclude_unset=True))
+        db.commit()
+        return result
+
+    @router.post("/movements", status_code=201)
+    def move(body: Move, response: Response, db=session, identity=principal):
+        result, response.status_code = ledger.move(db, identity, **body.model_dump())
+        db.commit()
+        return result
+
+    @router.get("/movements")
+    def movements(
+        part_id: str = "",
+        storeroom_id: str = "",
+        kind: str = "",
+        start: str = Query("", alias="from"),
+        to: str = "",
+        page: int = 1,
+        page_size: int = 50,
+        db=session,
+        identity=principal,
+    ):
+        return ledger.history(db, identity, part_id, storeroom_id, kind, start, to, page, page_size)
+
+    @router.get("/settings")
+    def settings_view(db=session):
+        return {"negative_stock": ledger.policy(db)}
+
+    @router.patch("/settings")
+    def configure(body: Policy, db=session, identity=principal):
+        ledger.configure(db, identity, body.negative_stock)
+        db.commit()
+        return body
+
+    @router.get("/integrity")
+    def integrity(db=session):
+        return ledger.integrity(db)
+
+    @router.post("/integrity/rebuild")
+    def rebuild(db=session, identity=principal):
+        result = ledger.integrity(db, identity)
         db.commit()
         return result
 

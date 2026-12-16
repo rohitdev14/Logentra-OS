@@ -21,7 +21,23 @@ MANIFEST = ModuleManifest(
     role_grants={"supervisor": (READ, ISSUE, STOCK), "technician": (READ, ISSUE)},
     router_factory=build_router,
     route_policies={
-        **{("GET", PREFIX + path): authenticated(READ) for path in ("/units", "/parts", "/parts/{id}", "/storerooms")},
+        **{
+            ("GET", PREFIX + path): authenticated(READ)
+            for path in (
+                "/stock",
+                "/movements",
+                "/settings",
+                "/units",
+                "/parts",
+                "/parts/{id}",
+                "/storerooms",
+            )
+        },
+        ("PUT", PREFIX + "/stock/levels"): authenticated(STOCK),
+        ("POST", PREFIX + "/movements"): authenticated(STOCK),
+        ("PATCH", PREFIX + "/settings"): authenticated(MANAGE, scoped=False),
+        ("GET", PREFIX + "/integrity"): authenticated(MANAGE, scoped=False),
+        ("POST", PREFIX + "/integrity/rebuild"): authenticated(MANAGE, scoped=False),
         ("POST", PREFIX + "/parts"): authenticated(STOCK, scoped=False),
         ("PATCH", PREFIX + "/parts/{id}"): authenticated(STOCK, scoped=False),
         ("DELETE", PREFIX + "/parts/{id}"): authenticated(MANAGE, scoped=False),
@@ -34,8 +50,10 @@ MANIFEST = ModuleManifest(
     versions_path=ROOT / "versions",
     seed_demo=seed_demo,
     guide_pages=(ROOT.parents[2] / "docs/guide/14-spare-parts.md",),
-    nav=(NavSlot("operations", "spares.parts", "Spare parts", READ),
-         NavSlot("admin", "spares.setup", "Spare parts setup", MANAGE)),
+    nav=(
+        NavSlot("operations", "spares.parts", "Spare parts", READ),
+        NavSlot("admin", "spares.setup", "Spare parts setup", MANAGE),
+    ),
     assets_path=ROOT / "assets",
     script="spares.js",
 )

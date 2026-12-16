@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Added spare parts stock by storeroom, movement history, counts, transfers, minimum and reorder levels, negative-stock controls and balance checks with rebuild.
+
 - Added the spare parts catalog, with seven standard units, site and area storerooms, and Operations and Admin screens.
 
 - Added repeat-failure notices with adjustable thresholds, a supervisor inbox preset, and a Reliability this week section in the daily digest.

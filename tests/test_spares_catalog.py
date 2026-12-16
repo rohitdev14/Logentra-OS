@@ -14,8 +14,8 @@ from logentra_server.utils import loads
 from test_modules import browser, database_url as database_url
 
 BASE = "/api/spares"
-TABLES = {"spares_units", "spares_parts", "spares_storerooms", "spares_settings"}
-HEADS = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0001_catalog"}
+TABLES = {"spares_stock_levels", "spares_movements", "spares_units", "spares_parts", "spares_storerooms", "spares_settings"}
+HEADS = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0002_stock_ledger"}
 
 
 @pytest.fixture
@@ -173,18 +173,40 @@ def test_permissions_and_scoped_storerooms(settings):
                 with client.app.state.SessionLocal.begin() as db:
                     member = db.get(User, result.json()["id"])
                     member.site_id, member.area_id = place["site_id"], place["area_id"]
+        remote_stock = dict(part_id=global_part, storeroom_id=outside_room)
+        local_stock = dict(part_id=global_part, storeroom_id=local_room)
+        post(client, "/movements", **remote_stock, kind="receipt", quantity=9)
         part_payload = {"part_number": "NEW", "unit_code": "ea", "name": "Gasket"}
         for name, read, write in (("viewer", 403, 403), ("tech", 200, 403),
                                   ("site-lead", 200, 403), ("lead", 200, 201)):
             sign_in(name)
-            for path in ("/parts", "/parts/" + global_part, "/units", "/storerooms"):
+            for path in ("/stock", "/movements", "/settings", "/parts", "/parts/" + global_part, "/units", "/storerooms"):
                 assert client.get(BASE + path).status_code == read
+            allowed = name in ("site-lead", "lead")
+            response = client.post(BASE + "/movements", json=local_stock | dict(kind="receipt", quantity=2))
+            assert response.status_code == (201 if allowed else 403)
+            response = client.put(BASE + "/stock/levels", json=local_stock | dict(minimum=3))
+            assert response.status_code == (200 if allowed else 403)
+            assert client.patch(BASE + "/settings", json={"negative_stock": "block"}).status_code == 403
+            assert client.get(BASE + "/integrity").status_code == 403
+            assert client.post(BASE + "/integrity/rebuild").status_code == 403
+            if name == "site-lead":
+                assert client.put(BASE + "/stock/levels", json=remote_stock | dict(minimum=1)).status_code == 404
+                for source, destination in ((local_stock, outside_room), (remote_stock, local_room)):
+                    transfer = dict(**source, kind="transfer", quantity=1, to_storeroom_id=destination)
+                    assert client.post(BASE + "/movements", json=transfer).status_code == 404
+                for endpoint in ("/stock", "/movements"):
+                    assert client.get(BASE + endpoint).json()["total"] == 1
+                assert client.get(BASE + "/parts").json()["items"][0]["on_hand_total"] == 2
+                assert len(client.get(BASE + "/parts/" + global_part).json()["stock"]) == 1
             assert client.post(BASE + "/parts", json=part_payload).status_code == write
             assert client.post(BASE + "/units", json={"code": "roll", "label": "Roll"}).status_code == 403
             assert client.post(BASE + "/storerooms", json={"code": "TEST", "name": "Test"}).status_code == 403
             assert client.delete(BASE + "/parts/" + global_part).status_code == 403
         assert client.patch(BASE + "/parts/" + global_part, json={"name": "New name"}).status_code == 200
         sign_in("local-admin")
+        assert client.get(BASE + "/integrity").status_code == 403
+        assert client.patch(BASE + "/settings", json={"negative_stock": "block"}).status_code == 403
         assert [row["id"] for row in client.get(BASE + "/storerooms").json()["storerooms"]] == [local_room]
         assert client.patch(BASE + "/storerooms/" + local_room, json={"name": "Scoped crib"}).status_code == 200
         assert client.patch(BASE + "/storerooms/" + outside_room, json={"name": "Outside"}).status_code == 404
@@ -232,5 +254,6 @@ def test_core_only_install_has_no_spares(settings):
     settings.modules.enabled = []
     with modules.use_modules(settings), browser(create_app(settings)) as client:
         assert not TABLES.intersection(inspect(client.app.state.engine).get_table_names())
-        assert client.get(BASE + "/parts").status_code == 404
+        for endpoint in ("/parts", "/stock", "/movements", "/settings", "/integrity"):
+            assert client.get(BASE + endpoint).status_code == 404
         assert client.get("/api/bootstrap").json()["modules"] == []

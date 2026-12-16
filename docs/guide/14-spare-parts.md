@@ -24,6 +24,29 @@ Choose **Retire** to keep an entry in the catalog with Retired status. Use the s
 
 Open **Spare parts setup** in Admin. Choose **Add unit** and enter a code, label and the number of decimal places. Choose **Add storeroom** to create a storage location and select its **Site** and **Area** when applicable. Use **Edit** to correct details, or **Deactivate** to take a unit or storeroom out of use. Their codes stay fixed.
 
+### Check stock and set levels
+
+On **Parts**, the on-hand total includes the storerooms you can see. Choose **Details** for quantities by location and the ten most recent movements. Use **Stock** to search by name or part number, choose a storeroom or show only rows **Below minimum**.
+
+Supervisors can enter a minimum and a suggested reorder quantity in each row and choose **Save levels**. An empty field clears that value. A minimum of zero flags only negative balances. A balance equal to the minimum is sufficient. Saving levels does not change stock or place an order.
+
+### Record a delivery, correction or count
+
+In **Stock**, choose a part and location after selecting an action. Enter quantities in the part's unit and choose **Save**.
+
+- **Receive** adds a positive quantity. Include a delivery reference or note if useful.
+- **Adjust** adds or subtracts a signed quantity. Choose a reason such as damage, opening or correction.
+- **Count** records the quantity you found, including zero. For example, if the ledger shows eight seals and you count six, the adjustment is −2. A matching count adds no movement.
+- **Transfer** moves a positive quantity between two different storerooms you can access. Both sides are recorded together.
+
+Use **Movements** to filter by part, storeroom, kind or UTC date. Each row shows the balance immediately after that change. Correct errors with another movement. Once there is history, the part's unit and its decimal places are fixed. Retire the part to keep its history. A retired part can only be adjusted to zero. Empty a storeroom before deactivating it.
+
+### Review negative balances and integrity
+
+By default a movement can leave negative stock and the screen flags it. An installation-wide administrator can open **Spare parts setup**, select **Block** under **Negative stock** and choose **Save policy**. A refused movement reports the available quantity.
+
+Choose **Check integrity** to compare balances with movement totals and the latest recorded balances. **Rebuild** restores on-hand quantities from the totals. It leaves levels and movement history intact. Investigate any differences still listed after rebuilding.
+
 ## What happens next
 
 The parts catalog is shared across the installation. The storeroom list follows your site and area access. Only users with installation-wide access see storerooms without a site.

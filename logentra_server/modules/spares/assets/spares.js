@@ -79,10 +79,15 @@
     const submit = form.querySelector("[type=submit]");
     host.prepend(node("h3", title));
     submit.after(button("Cancel", () => {
+      host.close?.();
       host.replaceChildren();
       returnFocus?.focus();
     }));
     const payload = setup(grid);
+    if (host instanceof HTMLDialogElement) {
+      host.setAttribute("aria-label", title);
+      host.showModal();
+    }
     grid.querySelector("input, select").focus();
     form.onsubmit = async event => {
       event.preventDefault();
@@ -90,6 +95,7 @@
       error.hidden = true;
       try {
         await save(payload());
+        host.close?.();
         host.replaceChildren();
         returnFocus?.focus();
       } catch (failure) {
@@ -119,6 +125,210 @@
     };
   }
 
+  const lowChoices = [["", "All stock"], ["true", "Below minimum"]];
+  const display = (row, key) => row[key] == null ? "–" : row[key].toFixed(row.decimals);
+  const flags = row => [row.negative && "Negative", row.below_minimum && "Below minimum"].filter(Boolean).join(" · ");
+  const movementColumns = ["Time (UTC)", "Part", "Storeroom", "Kind", "Quantity", "Balance after", "Reason", "Reference", "Note", "Actor"];
+  const movementCells = row => [row.created_at, row.part_number, row.storeroom_code, row.kind,
+    display(row, "quantity"), display(row, "balance_after"), row.reason, row.reference, row.note, row.actor];
+
+  function scrollArea(label) {
+    const host = node("div", null, "table-wrap");
+    host.tabIndex = 0;
+    host.setAttribute("aria-label", label);
+    return host;
+  }
+
+  async function details(host, part, trigger) {
+    const [item, recent] = await Promise.all([api("GET", "/parts/" + encodeURIComponent(part.id)),
+      api("GET", "/movements?" + new URLSearchParams({part_id: part.id, page_size: 10}))]);
+    const stock = scrollArea("Stock by storeroom");
+    const history = scrollArea("Recent movements");
+    const close = button("Close details", () => { host.replaceChildren(); trigger.focus(); });
+    host.replaceChildren(node("h3", part.part_number + " · " + part.name), close, stock, node("h4", "Recent movements"), history);
+    table(stock, ["Storeroom", "On hand", "Minimum", "Reorder", "Flags"], item.stock.map(row =>
+      [row.storeroom_code, display(row, "on_hand"), display(row, "minimum"), display(row, "reorder_quantity"), flags(row)]), "No stock yet.");
+    table(history, movementColumns, recent.items.map(movementCells), "No movements yet.");
+    close.focus();
+  }
+
+  function amountField(host, name, label, decimals, value, signed = false) {
+    const input = field(host, name, label, {type: "number", value});
+    input.step = String(10 ** -decimals);
+    if (!signed) input.min = "0";
+    input.style.width = "9em";
+    return input;
+  }
+
+  async function inventory(root, history) {
+    const message = node("p");
+    message.setAttribute("role", "alert");
+    const edit = node("dialog");
+    edit.style.maxWidth = "min(42rem, 94vw)";
+    const filters = node("div");
+    filters.innerHTML = window.LogentraAdmin.filters("");
+    const grid = filters.querySelector(".form-grid");
+    const host = scrollArea(history ? "Movement ledger" : "Stock levels");
+    const pager = node("div");
+    const toolbar = actions([]);
+    root.replaceChildren(toolbar, edit, filters, message, host, pager);
+    async function run(task) {
+      message.textContent = "";
+      try { await task(); }
+      catch (failure) { message.textContent = failure.message; }
+    }
+    await run(async () => {
+      const {storerooms} = await api("GET", "/storerooms");
+      const rooms = storerooms.map(row => [row.id, row.code + " · " + row.name]);
+      const room = field(grid, "storeroom_id", "Storeroom", {choices: [["", "All storerooms"], ...rooms]});
+      const parts = [];
+      if (history || can("stock")) {
+        for (let page = 1; ; page++) {
+          const result = await api("GET", "/parts?page_size=200&page=" + page);
+          parts.push(...result.items);
+          if (page >= result.pages) break;
+        }
+      }
+      const options = parts.map(row => [row.id, row.part_number + " · " + row.name]);
+      if (history) {
+        field(grid, "part_id", "Part", {choices: [["", "All parts"], ...options]});
+        const kinds = ["receipt", "adjustment", "transfer_out", "transfer_in", "issue", "return"];
+        field(grid, "kind", "Kind", {choices: [["", "All kinds"], ...kinds.map(k => [k, k])]});
+        field(grid, "from", "From", {type: "date"});
+        field(grid, "to", "To", {type: "date"});
+      } else {
+        field(grid, "q", "Search stock");
+        field(grid, "below_minimum", "Below minimum", {choices: lowChoices});
+      }
+
+      function open(title, kind, trigger) {
+        const key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+        editor(edit, title, fields => {
+          const part = field(fields, "part_id", "Part", {choices: options, required: true, value: parts[0]?.id});
+          field(fields, "storeroom_id", kind === "transfer" ? "From storeroom" : "Stock location",
+            {choices: rooms, value: room.value || rooms[0]?.[0], required: true});
+          if (kind === "transfer") field(fields, "to_storeroom_id", "To storeroom", {choices: rooms, required: true});
+          const amount = amountField(fields, "quantity", kind === "count" ? "Counted quantity" : "Quantity", 0, "", kind === "adjustment");
+          amount.required = true;
+          part.onchange = () => { amount.step = String(10 ** -(parts[part.selectedIndex]?.decimals || 0)); };
+          part.onchange();
+          if (kind === "adjustment") field(fields, "reason", "Reason", {required: true, value: "correction",
+            choices: ["count", "damage", "loss", "found", "correction", "opening", "other"].map(k => [k, k])});
+          if (kind === "receipt") field(fields, "reference", "Reference", {maxLength: 80});
+          field(fields, "note", "Note", {maxLength: 500});
+          return () => ({...Object.fromEntries(new FormData(fields.closest("form"))), kind, idempotency_key: key});
+        }, async payload => {
+          const result = await api("POST", "/movements", payload);
+          message.textContent = result.negative ? "Negative stock" : result.unchanged ? "Count unchanged" : "Stock updated";
+          await load();
+        }, trigger);
+      }
+
+      if (!history && can("stock")) {
+        const add = button("Set levels", () => {
+          editor(edit, "Set levels", fields => {
+            const part = field(fields, "part_id", "Part", {choices: options, value: parts[0]?.id, required: true});
+            field(fields, "storeroom_id", "Stock location", {choices: rooms, required: true, value: room.value || rooms[0]?.[0]});
+            const min = amountField(fields, "minimum", "Minimum", 0);
+            const reorder = amountField(fields, "reorder_quantity", "Reorder", 0);
+            part.onchange = () => { min.step = reorder.step = String(10 ** -(parts[part.selectedIndex]?.decimals || 0)); };
+            part.onchange();
+            return () => {
+              const payload = Object.fromEntries(new FormData(fields.closest("form")));
+              if (!min.value) delete payload.minimum;
+              if (!reorder.value) delete payload.reorder_quantity;
+              return payload;
+            };
+          }, async payload => {
+            await api("PUT", "/stock/levels", payload);
+            await load();
+          }, add);
+        });
+        toolbar.append(add);
+        for (const [title, kind] of [["Receive", "receipt"], ["Adjust", "adjustment"], ["Transfer", "transfer"], ["Count", "count"]]) {
+          const control = button(title, () => open(title, kind, control));
+          toolbar.append(control);
+        }
+      }
+
+      function stockCells(row) {
+        const cells = [row.part_number, row.name, row.storeroom_code, display(row, "on_hand") + " " + row.unit];
+        if (!can("stock")) return [...cells, display(row, "minimum"), display(row, "reorder_quantity"), flags(row)];
+        const min = node("div"), reorder = node("div");
+        const a = amountField(min, "minimum", "Minimum", row.decimals, row.minimum);
+        const b = amountField(reorder, "reorder_quantity", "Reorder", row.decimals, row.reorder_quantity);
+        const save = button("Save levels", () => run(async () => {
+          if (!a.reportValidity() || !b.reportValidity()) return;
+          await api("PUT", "/stock/levels", {part_id: row.part_id, storeroom_id: row.storeroom_id,
+            minimum: a.value || null, reorder_quantity: b.value || null});
+          await load(current);
+        }));
+        return [...cells, min, reorder, flags(row), save];
+      }
+
+      let current = 1;
+      async function load(page = 1) {
+        const params = new URLSearchParams(new FormData(filters.querySelector("form")));
+        if (!params.get("below_minimum")) params.delete("below_minimum");
+        params.set("page", page);
+        const data = await api("GET", (history ? "/movements?" : "/stock?") + params);
+        current = page;
+        const columns = ["Part", "Name", "Storeroom", "On hand", "Minimum", "Reorder", "Flags"];
+        if (can("stock")) columns.push("Actions");
+        table(host, history ? movementColumns : columns, data.items.map(history ? movementCells : stockCells), "No matching rows.");
+        pager.innerHTML = window.LogentraAdmin.pager("inventory-page", data);
+        for (const control of pager.querySelectorAll("button")) control.onclick = () => run(() => load(Number(control.dataset.page)));
+      }
+      filters.querySelector("form").onsubmit = event => { event.preventDefault(); run(() => load()); };
+      await load();
+    });
+  }
+
+  function tabs(root) {
+    const catalog = root.querySelector("[data-catalog]");
+    const panel = node("div");
+    const strip = actions([]);
+    catalog.before(strip);
+    root.append(panel);
+    for (const title of ["Parts", "Stock", "Movements"]) {
+      const control = button(title, () => {
+        for (const tab of strip.children) tab.setAttribute("aria-pressed", String(tab === control));
+        catalog.hidden = title !== "Parts";
+        panel.hidden = !catalog.hidden;
+        if (catalog.hidden) inventory(panel, title === "Movements");
+        else catalog.querySelector("[data-filters] form").requestSubmit();
+      });
+      control.setAttribute("aria-pressed", String(title === "Parts"));
+      strip.append(control);
+    }
+    mountParts(catalog);
+  }
+
+  async function stockSetup(root, alert) {
+    const block = node("section");
+    root.append(block);
+    block.append(node("h3", "Stock policy and integrity"));
+    const settings = await api("GET", "/settings");
+    const policy = field(block, "negative_stock", "Negative stock", {value: settings.negative_stock,
+      choices: [["allow", "Allow and flag"], ["block", "Block"]]});
+    const report = node("div");
+    async function check(rebuild) {
+      try {
+        const data = await api(rebuild ? "POST" : "GET", rebuild ? "/integrity/rebuild" : "/integrity");
+        report.replaceChildren(node("p", data.ok ? "Balances match the ledger." : "Differences found"));
+        for (const row of data.differences) report.append(node("p", row.part_id + " / " + row.storeroom_id +
+          " · On hand " + (row.on_hand_milli == null ? "missing" : row.on_hand_milli / 1000) +
+          " · Sum " + row.sum_milli / 1000 + " · Last balance " + row.balance_after_milli / 1000));
+      } catch (failure) { alert.textContent = failure.message; }
+    }
+    block.append(actions([button("Save policy", async () => {
+      try { await api("PATCH", "/settings", {negative_stock: policy.value}); alert.textContent = "Stock policy saved"; }
+      catch (failure) { alert.textContent = failure.message; }
+    }), button("Check integrity", () => check(false)), button("Rebuild", () => {
+      if (window.LogentraAdmin.confirmAction("Rebuild balances from the ledger?")) check(true);
+    })]), report);
+  }
+
   async function mountParts(root) {
     const me = window.Logbook.getState().me;
     const editable = can("stock") && !me?.site_id && !me?.area_id;
@@ -132,6 +342,7 @@
     const choices = root.querySelector("datalist");
     category.setAttribute("list", choices.id);
     const unitFilter = field(grid, "unit", "Unit filter", {choices: [["", "Any unit"]]});
+    const low = field(grid, "below_minimum", "Below minimum", {choices: lowChoices});
     const activeFilter = field(grid, "active", "Status", {choices: activeChoices});
     const pager = root.querySelector("[data-pager]");
     const host = root.querySelector("[data-parts]");
@@ -161,17 +372,20 @@
       const sequence = ++version;
       const params = new URLSearchParams({q: query.value, category: category.value,
         unit: unitFilter.value, active: activeFilter.value, page});
+      if (low.value) params.set("below_minimum", low.value);
       const data = await api("GET", "/parts?" + params);
       if (sequence !== version) return;
       if (data.total && page > data.pages) return load(data.pages);
       const categories = Array.from(new Set(data.items.map(row => row.category).filter(Boolean))).sort();
       choices.replaceChildren(...categories.map(value => new Option(value, value)));
-      const headers = ["Part number", "Name", "Category", "Unit", "Status"];
-      if (editable || deletable) headers.push("Actions");
+      const headers = ["Part number", "Name", "Category", "Unit", "Status", "On hand", "Stock"];
+      headers.push("Actions");
       const rows = data.items.map(row => {
         const cells = [row.part_number, row.name, row.category, row.unit_label, row.active ? "Active" : "Retired"];
         const path = "/parts/" + encodeURIComponent(row.id);
-        const controls = [];
+        cells.push(display(row, "on_hand_total"), row.below_minimum ? node("span", "Below minimum", "badge") : "");
+        const detail = button("Details", () => act(detail, () => details(edit, row, detail)));
+        const controls = [detail];
         if (editable) {
           const editButton = button("Edit", () => open(row, page, editButton));
           const toggle = button(row.active ? "Retire" : "Reactivate",
@@ -298,6 +512,7 @@
       return refresh();
     };
     try {
+      if (global) await stockSetup(root, alert);
       const sites = await window.LogbookAPI.listSites();
       await Promise.all([setup("storerooms", sites), setup("units", sites)]);
     } catch (failure) {
@@ -318,13 +533,13 @@
     });
   }
 
-  register("parts", mountParts, `<section data-spares="parts" style="min-width:0">
-    <h2>Spare parts</h2>
+  register("parts", tabs, `<section data-spares="parts" style="min-width:0">
+    <h2>Spare parts</h2><div data-catalog>
     <div data-add></div><div data-editor></div>
     <div data-filters>${window.LogentraAdmin.filters("")}</div>
     <datalist id="spares-categories"></datalist><p role="alert"></p>
     <div class="table-wrap" tabindex="0" aria-label="Parts catalog" data-parts></div>
-    <div data-pager></div>
+    <div data-pager></div></div>
   </section>`);
   register("setup", mountSetup, `<section data-spares="setup" style="min-width:0">
     <h2>Spare parts setup</h2><div data-editor></div><p role="alert"></p>
