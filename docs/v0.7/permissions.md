@@ -209,6 +209,9 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | GET | `/api/spares/units` | authenticated | `spares.read`, scoped |
 | POST | `/api/spares/units` | authenticated | `spares.manage`, unscoped |
 | PATCH | `/api/spares/units/{code}` | authenticated | `spares.manage`, unscoped |
+| GET | `/api/spares/work-orders/{wid}/parts` | authenticated | `spares.read` and `workorders.read`, scoped |
+| POST | `/api/spares/work-orders/{wid}/parts` | authenticated | `spares.issue`, `workorders.create` or `workorders.assign`, scoped |
+| POST | `/api/spares/work-orders/{wid}/parts/return` | authenticated | `spares.issue`, `workorders.create` or `workorders.assign`, scoped |
 | GET | `/api/storage` | authenticated | `settings.manage`, unscoped |
 | PUT | `/api/sync` | authenticated | scoped, permissions depend on the catalog sections submitted |
 | GET | `/api/templates` | authenticated | `templates.read`, scoped |

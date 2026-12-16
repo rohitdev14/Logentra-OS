@@ -214,7 +214,7 @@ codes are fixed after creation.
 - `spares.read` opens the Spare parts screen and reads all three lists.
 - `spares.stock` lets unscoped users create and edit parts.
 - `spares.manage` manages storerooms and lets unscoped users manage units and delete parts.
-- `spares.issue` is reserved for work-order parts.
+- `spares.issue` allows issues and returns with work-order create or assign permission.
 
 Supervisors receive read, stock and issue permissions. Technicians receive
 read and issue permissions. Administrators receive all four.
@@ -236,3 +236,17 @@ send numbers or decimal strings in the part's unit.
   at `GET /integrity` and restore them using `POST /integrity/rebuild`.
   The rebuild reports any discrepancy in the last journal entry without
   changing that entry.
+
+The `spares.parts` work-order extension batches net usage across the requested
+orders. `GET /work-orders/{wid}/parts` returns net quantities, issue and return
+history, and suggestions from previous orders for the same equipment. Issue
+with `POST /work-orders/{wid}/parts` and return with
+`POST /work-orders/{wid}/parts/return`. Write access also requires access to
+the storeroom. Closed orders are read-only. Returns are capped by net usage
+on the same order, part and storeroom. Movement history supports a
+`work_order_id` filter.
+
+The idempotency namespace covers stock and work-order movements. An unchanged
+count with a key stores its request and original response in a
+`spares_idempotency` audit entry. Retrying it after stock changes returns the
+same response without adding a movement.

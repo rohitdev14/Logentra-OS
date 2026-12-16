@@ -1,7 +1,7 @@
 """Reserved catalog rows for the fictional Northbrook Works demo."""
 
 from logentra_server.auth import Principal
-from logentra_server.models import Area, Site
+from logentra_server.models import Area, Site, WorkOrder
 
 from . import catalog, ledger
 from .models import Movement, StockLevel, Part, Storeroom, Unit
@@ -56,6 +56,11 @@ def seed_demo(context):
             db, values, principal, existing.id if existing else None, reserved_id=identifier
         )
 
+    consumption = {
+        3: ("AHU-12 belt replacement close-out, photos filed", "done", 1000),
+        4: ("P-101 oil filter change, 4,000 h service", "closed", 1000),
+        12: ("P-101 oil filter change, 4,000 h service", "closed", 2000),
+    }
     for index, (number, name, category, code) in enumerate(PARTS, start=1):
         identifier = f"part_demo_{index:02}"
         existing = db.get(Part, identifier)
@@ -91,7 +96,10 @@ def seed_demo(context):
             continue
         if level:
             opening = history.filter_by(demo_opening=True, reason="opening").first()
-            if not opening or history.count() != 1:
+            if not opening or history.filter_by(demo_opening=False).first():
+                continue
+            history.filter_by(kind="issue", demo_opening=True).delete()
+            if history.count() != 1:
                 continue
             limits = (level.min_milli, level.reorder_milli)
             history.filter_by(id=opening.id).delete()
@@ -113,3 +121,19 @@ def seed_demo(context):
         level = db.get(StockLevel, (identifier, room_id))
         level.min_milli, level.reorder_milli = limits
         db.flush()
+
+        if index in consumption:
+            title, status, amount = consumption[index]
+            order = db.query(WorkOrder).filter_by(title=title, status=status).order_by(WorkOrder.id).first()
+            if order:
+                ledger.post(
+                    db,
+                    kind="issue",
+                    part=db.get(Part, identifier),
+                    storeroom=room,
+                    quantity_milli=-amount,
+                    principal=principal,
+                    work_order_id=order.id,
+                    reference=order.id,
+                    demo_opening=True,
+                )

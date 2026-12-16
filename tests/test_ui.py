@@ -1820,3 +1820,55 @@ def test_spares_catalog_and_setup_on_mobile(tmp_path, unused_tcp_port):
             browser.close()
     finally:
         server.should_exit = True
+
+
+def test_work_order_spares_panel(tmp_path, unused_tcp_port):
+    if os.environ.get("PLAYWRIGHT_SKIP") == "1":
+        pytest.skip("PLAYWRIGHT_SKIP=1")
+
+    import httpx
+    from playwright.sync_api import expect, sync_playwright
+
+    server = _start_server(tmp_path / "work-order-spares.db", unused_tcp_port, role="web")
+    url = f"http://127.0.0.1:{unused_tcp_port}"
+    try:
+        with httpx.Client(base_url=url) as api:
+            order = api.post("/api/work-orders", json={"title": "Inspect P-101"})
+            assert order.status_code == 201
+            wid = order.json()["id"]
+            assert api.post("/api/spares/parts", json={
+                "part_number": "SEAL-P101", "name": "Seal", "unit_code": "ea",
+            }).status_code == 201
+            assert api.post("/api/spares/storerooms", json={"code": "MAIN", "name": "Main"}).status_code == 201
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"))
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto(url + "/?view=workorders")
+            page.get_by_text("Inspect P-101", exact=True).click()
+            tab = page.get_by_role("tab", name="Parts", exact=True)
+            tab.focus()
+            page.keyboard.press("Enter")
+            panel = page.locator("[data-work-order-parts]")
+            panel.get_by_role("button", name="Add part").click()
+            expect(panel.get_by_label("Storeroom")).to_have_value(re.compile("sto_"))
+            panel.get_by_label("Quantity").fill("2")
+            panel.get_by_role("button", name="Save", exact=True).click()
+            expect(panel.get_by_role("cell", name="2 ea")).to_be_visible()
+            expect(panel.get_by_role("status")).to_have_text("Negative stock")
+            panel.get_by_role("button", name="Return", exact=True).click()
+            panel.get_by_label("Quantity").fill("1")
+            panel.get_by_role("button", name="Save", exact=True).click()
+            expect(panel.get_by_role("cell", name="1 ea")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+            with httpx.Client(base_url=url) as api:
+                assert api.patch(f"/api/work-orders/{wid}", json={"status": "done"}).status_code == 200
+                assert api.patch(f"/api/work-orders/{wid}", json={"status": "closed"}).status_code == 200
+            page.reload()
+            page.get_by_text("Inspect P-101", exact=True).click()
+            page.get_by_role("tab", name="Parts", exact=True).click()
+            expect(panel.get_by_role("status")).to_contain_text("Parts are read-only")
+            expect(panel.get_by_role("button", name="Add part")).to_have_count(0)
+            expect(panel.get_by_role("button", name="Return", exact=True)).to_have_count(0)
+            browser.close()
+    finally:
+        server.should_exit = True

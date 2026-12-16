@@ -520,6 +520,116 @@
     }
   }
 
+  window.LogentraModules.registerWorkOrderPanel("spares.parts", {
+    render() {
+      return '<section class="card" data-work-order-parts style="min-width:0"></section>';
+    },
+    async bind(root, order) {
+      const panel = root.querySelector("[data-work-order-parts]");
+      if (!panel || panel.dataset.bound) return;
+      panel.dataset.bound = "true";
+      const path = "/work-orders/" + encodeURIComponent(order.id) + "/parts";
+      const status = node("p");
+      status.setAttribute("role", "status");
+      const error = node("p");
+      error.setAttribute("role", "alert");
+      const controls = actions([]);
+      const host = scrollArea("Parts used");
+      const dialog = node("dialog");
+      dialog.style.maxWidth = "min(42rem, 94vw)";
+      panel.append(status, error, controls, host, dialog);
+      let data, parts, rooms;
+
+      async function editPart(row, trigger) {
+        error.textContent = "";
+        trigger.disabled = true;
+        try {
+          if (!rooms) rooms = (await api("GET", "/storerooms?active=true")).storerooms;
+          if (!row && !parts) {
+            parts = [];
+            for (let page = 1; ; page++) {
+              const catalog = await api("GET", "/parts?active=true&page_size=200&page=" + page);
+              parts.push(...catalog.items);
+              if (page >= catalog.pages) break;
+            }
+            const rank = id => data.suggestions.includes(id) ? data.suggestions.indexOf(id) : Infinity;
+            parts.sort((a, b) => rank(a.id) - rank(b.id));
+          }
+          let key, previous;
+          editor(dialog, row ? "Return part" : "Add part", fields => {
+            const part = row ? null : field(fields, "part_id", "Part", {
+              choices: parts.map(item => [item.id, item.part_number + " · " + item.name]),
+              value: parts[0]?.id, required: true,
+            });
+            const room = row ? null : field(fields, "storeroom_id", "Storeroom", {choices: [], required: true});
+            if (row) fields.append(node("p", row.part_number + " · " + row.storeroom_code));
+            const amount = amountField(fields, "quantity", "Quantity", row?.decimals ?? 0);
+            amount.required = true;
+            if (row) amount.max = row.net;
+            field(fields, "note", "Note", {type: "textarea", maxLength: 500});
+            async function stock() {
+              const current = parts[part.selectedIndex];
+              room.replaceChildren();
+              if (!current) return;
+              amount.step = String(10 ** -current.decimals);
+              try {
+                const balances = new Map();
+                for (let page = 1; ; page++) {
+                  const result = await api("GET", "/stock?" + new URLSearchParams({part_id: current.id, page_size: 200, page}));
+                  for (const item of result.items) balances.set(item.storeroom_id, item.on_hand);
+                  if (page >= result.pages) break;
+                }
+                if (part.value !== current.id) return;
+                room.replaceChildren(...rooms.map(item => new Option(
+                  item.code + " · " + (balances.get(item.id) ?? 0).toFixed(current.decimals) + " on hand", item.id)));
+              } catch (failure) { error.textContent = failure.message; }
+            }
+            if (part) {
+              part.onchange = stock;
+              stock();
+            }
+            return () => {
+              const payload = Object.fromEntries(new FormData(fields.closest("form")));
+              if (row) Object.assign(payload, {part_id: row.part_id, storeroom_id: row.storeroom_id});
+              const fingerprint = JSON.stringify(payload);
+              if (fingerprint !== previous) key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+              previous = fingerprint;
+              return {...payload, idempotency_key: key};
+            };
+          }, async payload => {
+            const result = await api("POST", path + (row ? "/return" : ""), payload);
+            status.textContent = result.negative ? "Negative stock" : row ? "Part returned" : "Part added";
+            await refresh();
+          }, trigger);
+        } catch (failure) { error.textContent = failure.message; }
+        finally { trigger.disabled = false; }
+      }
+
+      async function refresh() {
+        data = await api("GET", path);
+        if (data.locked) status.textContent = "This work order is closed. Parts are read-only.";
+        controls.replaceChildren();
+        const columns = ["Part", "Name", "Storeroom", "Net used"];
+        if (data.can_issue) {
+          const add = button("Add part", () => editPart(null, add));
+          controls.append(add);
+          columns.push("Actions");
+        }
+        table(host, columns, data.items.map(row => {
+          const cells = [row.part_number, row.name, row.storeroom_code, display(row, "net") + " " + row.unit];
+          if (data.can_issue) {
+            const giveBack = button("Return", () => editPart(row, giveBack));
+            cells.push(row.net > 0 ? giveBack : "");
+          }
+          return cells;
+        }), "No parts used.");
+      }
+
+      try { await refresh(); }
+      catch (failure) { error.textContent = failure.message; }
+    },
+  });
+
   function register(name, mount, html) {
     window.LogentraModules.register("spares." + name, () => {
       queueMicrotask(() => {
