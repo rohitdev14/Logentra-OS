@@ -1712,6 +1712,9 @@ def test_spares_catalog_and_setup_on_mobile(tmp_path, unused_tcp_port):
             site = api.post("/api/sites", headers=headers,
                             json={"name": "Northbrook Works", "areas": [{"name": "Pump House"}]})
             assert site.status_code == 201, site.text
+            equipment = api.post("/api/equipment", headers=headers, json={"tag": "P-101"})
+            assert equipment.status_code == 201, equipment.text
+            equipment_id = equipment.json()["id"]
 
         with sync_playwright() as p:
             browser = p.chromium.launch(channel=os.getenv("LOGENTRA_TEST_BROWSER_CHANNEL"), headless=True)
@@ -1775,8 +1778,34 @@ def test_spares_catalog_and_setup_on_mobile(tmp_path, unused_tcp_port):
             def action(name):
                 return catalog.get_by_role("button", name=name, exact=True)
 
+            action("Details").focus()
+            page.keyboard.press("Enter")
+            action("Link equipment").click()
+            catalog.get_by_label("Equipment", exact=True).select_option(equipment_id)
+            catalog.get_by_label("Note", exact=True).fill("Pump House seal")
+            action("Save").click()
+            expect(catalog.get_by_role("cell", name="Pump House seal")).to_be_visible()
+            action("Edit note").click()
+            catalog.get_by_label("Note", exact=True).fill("Updated seal link")
+            action("Save").click()
+            expect(catalog.get_by_role("cell", name="Updated seal link")).to_be_visible()
+            action("Close details").click()
+            catalog.get_by_label("Equipment filter").select_option(equipment_id)
+            action("Apply filters").click()
+            expect(catalog.get_by_role("link", name="Export CSV")).to_have_attribute(
+                "href", re.compile(r"/api/spares/parts.csv\?.*equipment_id=" + equipment_id))
+            with page.expect_download() as download:
+                catalog.get_by_role("link", name="Export CSV").click()
+            assert download.value.suggested_filename == "parts.csv"
+            action("Details").click()
+            action("Unlink").click()
+            expect(catalog.get_by_text("No equipment linked.")).to_be_visible()
+            action("Close details").click()
+            catalog.get_by_label("Equipment filter").select_option("")
+            action("Apply filters").click()
             action("Stock").focus()
             page.keyboard.press("Enter")
+            expect(catalog.get_by_role("link", name="Export CSV")).to_have_attribute("href", re.compile("/api/spares/stock.csv"))
             for title, amount, after in (("Receive", "6", "6.00"), ("Adjust", "-1", "5.00"),
                                          ("Transfer", "2", "3.00"), ("Count", "4", "4.00")):
                 action(title).click()
@@ -1791,6 +1820,7 @@ def test_spares_catalog_and_setup_on_mobile(tmp_path, unused_tcp_port):
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
             action("Movements").click()
+            expect(catalog.get_by_role("link", name="Export CSV")).to_have_attribute("href", re.compile("/api/spares/movements.csv"))
             expect(catalog.get_by_role("cell", name="4.00", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
             page.set_viewport_size({"width": 1440, "height": 900})
@@ -1859,6 +1889,10 @@ def test_work_order_spares_panel(tmp_path, unused_tcp_port):
             panel.get_by_label("Quantity").fill("1")
             panel.get_by_role("button", name="Save", exact=True).click()
             expect(panel.get_by_role("cell", name="1 ea")).to_be_visible()
+            panel.get_by_text("Part history", exact=True).click()
+            history = panel.get_by_role("table").last
+            expect(history.get_by_role("cell", name="return", exact=True)).to_be_visible()
+            expect(history.get_by_role("cell", name="issue", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
             with httpx.Client(base_url=url) as api:
                 assert api.patch(f"/api/work-orders/{wid}", json={"status": "done"}).status_code == 200

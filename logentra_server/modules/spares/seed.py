@@ -1,9 +1,9 @@
 """Reserved catalog rows for the fictional Northbrook Works demo."""
 
 from logentra_server.auth import Principal
-from logentra_server.models import Area, Site, WorkOrder
+from logentra_server.models import Area, Equipment, Site, WorkOrder
 
-from . import catalog, ledger
+from . import catalog, ledger, whereused
 from .models import Movement, StockLevel, Part, Storeroom, Unit
 
 PARTS = (
@@ -137,3 +137,13 @@ def seed_demo(context):
                     reference=order.id,
                     demo_opening=True,
                 )
+
+
+    for equipment_id, part_id, note in (
+        ("eq_p101", "part_demo_02", "Pump House seal kit"),
+        ("eq_m204", "part_demo_05", "Coupling insert for the drive"),
+        ("eq_ahu12", "part_demo_03", "Supply fan drive belt"),
+        ("eq_tk03", "part_demo_11", "Gasket sheet for the access cover"),
+    ):
+        if db.get(Equipment, equipment_id) and db.get(Part, part_id):
+            whereused.put(db, principal, equipment_id, part_id, note, preserve=True)

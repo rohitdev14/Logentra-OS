@@ -13,7 +13,7 @@ from logentra_server.pagination import clamp_page, count_rows, page_result
 from logentra_server.service import audit
 from logentra_server.utils import uid, utcnow_iso
 
-from .models import Movement, StockLevel, Part, Storeroom, Unit
+from .models import EquipmentPart, Movement, StockLevel, Part, Storeroom, Unit
 
 
 def normalise_key(text):
@@ -150,19 +150,8 @@ def save_unit(db, values, principal, code=None):
     return _view(_write(db, "unit", row or Unit(), values, principal, "Unit code already exists"))
 
 
-def parts(
-    db,
-    *,
-    principal=None,
-    below_minimum=None,
-    storeroom_id=None,
-    q=None,
-    category=None,
-    unit=None,
-    active=None,
-    page=1,
-    page_size=50,
-):
+def parts_query(db, *, principal=None, below_minimum=None, storeroom_id=None,
+                equipment_id=None, q=None, category=None, unit=None, active=None):
     query = db.query(Part, Unit).join(Unit, Unit.code == Part.unit_code)
     if q:
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -195,6 +184,20 @@ def parts(
         query = query.filter(
             Part.id.in_(filtered.filter(ledger.below).with_entities(StockLevel.part_id)) == below_minimum
         )
+    if equipment_id:
+        from .whereused import require_equipment
+
+        require_equipment(db, principal, equipment_id)
+        query = query.filter(Part.id.in_(
+            db.query(EquipmentPart.part_id).filter_by(equipment_id=equipment_id)
+        ))
+    return query, stock
+
+
+def parts(db, *, page=1, page_size=50, **filters):
+    from . import ledger
+
+    query, stock = parts_query(db, **filters)
     page, page_size = clamp_page(page, page_size)
     page_size = min(page_size, 200)
     total = count_rows(query, Part.id)
@@ -272,6 +275,7 @@ def delete_part(db, identifier, principal):
         "deleted",
         {key: {"from": value, "to": None} for key, value in _view(row).items() if key != "id"},
     )
+    db.query(EquipmentPart).filter_by(part_id=identifier).delete()
     db.query(StockLevel).filter_by(part_id=identifier).delete()
     db.delete(row)
     db.flush()

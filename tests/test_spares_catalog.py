@@ -14,8 +14,8 @@ from logentra_server.utils import loads
 from test_modules import browser, database_url as database_url
 
 BASE = "/api/spares"
-TABLES = {"spares_stock_levels", "spares_movements", "spares_units", "spares_parts", "spares_storerooms", "spares_settings"}
-HEADS = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0002_stock_ledger"}
+TABLES = {"spares_equipment_parts", "spares_stock_levels", "spares_movements", "spares_units", "spares_parts", "spares_storerooms", "spares_settings"}
+HEADS = {"pm_0003_overdue_notice", "rel_0002_failure_records", "spares_0003_where_used"}
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_parts_crud_rules_and_audit(client, monkeypatch):
     assert first["unit_label"] == "Each" and first["decimals"] == 0
     assert first["id"].startswith("part_")
     url = BASE + "/parts/" + first["id"]
-    assert client.get(url).json() == first
+    assert client.get(url).json() == dict(first, equipment=[])
     assert client.post(BASE + "/parts", json={"part_number": "seal kit", "name": "Different", "unit_code": "ea"}).status_code == 409
     other = part(client, "Seal-2")
     assert client.patch(BASE + "/parts/" + other["id"], json={"part_number": "seal kit"}).status_code == 409
@@ -228,7 +228,7 @@ def test_demo_catalog_is_repeatable_and_preserves_user_rows(client):
         MANIFEST.seed_demo(modules.DemoContext(db, client.app.state.storage, "demo", None, ()))
     assert client.get(BASE + "/parts").json()["total"] == 15
     assert client.get(BASE + "/parts/part_demo_02").json()["name"] == "Mechanical seal kit for P-101"
-    assert client.get(BASE + "/parts/" + custom["id"]).json() == custom
+    assert client.get(BASE + "/parts/" + custom["id"]).json() == dict(custom, equipment=[])
 
 
 def test_catalog_migration_round_trip(database_url, settings):

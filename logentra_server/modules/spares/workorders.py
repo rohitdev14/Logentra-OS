@@ -6,7 +6,7 @@ from logentra_server import authz
 from logentra_server.models import WorkOrder
 from logentra_server.work_order_extensions import WorkOrderExtension
 
-from . import ledger
+from . import ledger, whereused
 from .models import Movement, Part, Storeroom, Unit
 
 KINDS = ("issue", "return")
@@ -89,10 +89,16 @@ def detail(db, principal, wid):
         )
         for _, pid, number, name, unit, decimals, sid, room, issued, returned in grouped(db, [wid])
     ]
-    history = db.query(Movement).filter_by(work_order_id=wid).filter(Movement.kind.in_(KINDS))
+    history = (db.query(Movement, Part.part_number, Storeroom.code, Unit.code, Unit.decimals)
+               .join(Part, Part.id == Movement.part_id)
+               .join(Storeroom, Storeroom.id == Movement.storeroom_id)
+               .join(Unit, Unit.code == Part.unit_code)
+               .filter(Movement.work_order_id == wid, Movement.kind.in_(KINDS)))
     suggestions = []
     if order.equipment_id and can_issue:
-        suggestions = [
+        suggestions = [part.id for part, _ in whereused.linked_parts(db, order.equipment_id)
+                       .filter(Part.active == 1).limit(10)]
+        suggestions.extend([
             pid
             for (pid,) in db.query(Part.id)
             .select_from(Movement)
@@ -103,17 +109,19 @@ def detail(db, principal, wid):
                 WorkOrder.id != wid,
                 Movement.kind == "issue",
                 Part.active == 1,
+                Part.id.not_in(suggestions),
             )
             .group_by(Part.id)
             .order_by(func.sum(Movement.quantity_milli), Part.id)
-            .limit(10)
-        ]
+            .limit(10 - len(suggestions))
+        ])
     return dict(
         work_order_id=wid,
         status=order.status,
         locked=locked,
         can_issue=can_issue,
         items=items,
-        history=[ledger.movement_view(row) for row in history.order_by(Movement.id.desc())],
+        history=[dict(ledger.movement_view(row), part_number=number, storeroom_code=room, unit=unit, decimals=decimals)
+                 for row, number, room, unit, decimals in history.order_by(Movement.id.desc())],
         suggestions=suggestions,
     )

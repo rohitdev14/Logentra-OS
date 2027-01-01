@@ -364,7 +364,7 @@ def paginate(query, page, page_size, view):
     return page_result(rows, total, page, page_size)
 
 
-def stock(db, principal, part_id, storeroom_id, q, below_minimum, page, page_size):
+def stock_query(db, principal, part_id, storeroom_id, q, below_minimum):
     query = scoped(db, principal, StockLevel, part_id, storeroom_id)
     if below_minimum is not None:
         query = query.filter(below == below_minimum)
@@ -372,10 +372,15 @@ def stock(db, principal, part_id, storeroom_id, q, below_minimum, page, page_siz
         query = query.filter(
             or_(Part.name.icontains(q, autoescape=True), Part.part_number.icontains(q, autoescape=True))
         )
-    return paginate(query.order_by(Part.part_key, Storeroom.code), page, page_size, stock_view)
+    return query.order_by(Part.part_key, Storeroom.code)
 
 
-def history(db, principal, part_id, storeroom_id, kind, start, end, page, page_size, work_order_id=None):
+def stock(db, principal, part_id, storeroom_id, q, below_minimum, page, page_size):
+    query = stock_query(db, principal, part_id, storeroom_id, q, below_minimum)
+    return paginate(query, page, page_size, stock_view)
+
+
+def history_query(db, principal, part_id, storeroom_id, kind, start, end, work_order_id=None):
     query = scoped(db, principal, Movement, part_id, storeroom_id)
     if work_order_id:
         query = query.filter(Movement.work_order_id == work_order_id)
@@ -396,6 +401,12 @@ def history(db, principal, part_id, storeroom_id, kind, start, end, page, page_s
         value = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
         query = query.filter(Movement.created_at >= value if not upper else Movement.created_at <= value)
 
+    return query.order_by(Movement.id.desc())
+
+
+def history(db, principal, part_id, storeroom_id, kind, start, end, page, page_size, work_order_id=None):
+    query = history_query(db, principal, part_id, storeroom_id, kind, start, end, work_order_id)
+
     def view(row, part, room, unit):
         return dict(
             **movement_view(row),
@@ -407,7 +418,7 @@ def history(db, principal, part_id, storeroom_id, kind, start, end, page, page_s
             decimals=unit.decimals,
         )
 
-    return paginate(query.order_by(Movement.id.desc()), page, page_size, view)
+    return paginate(query, page, page_size, view)
 
 
 def integrity(db, principal=None):
