@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Linked spare parts to equipment, added filtered catalog and inventory CSV exports, and showed issue and return history on work orders.
+
 - Added a Parts tab to work orders for issuing and returning spare parts, with net quantities and links to the stock ledger.
 
 - Added spare parts stock by storeroom, movement history, counts, transfers, minimum and reorder levels, negative-stock controls and balance checks with rebuild.

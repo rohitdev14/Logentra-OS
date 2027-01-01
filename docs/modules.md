@@ -239,7 +239,8 @@ send numbers or decimal strings in the part's unit.
 
 The `spares.parts` work-order extension batches net usage across the requested
 orders. `GET /work-orders/{wid}/parts` returns net quantities, issue and return
-history, and suggestions from previous orders for the same equipment. Issue
+history, and up to ten suggestions. Active linked parts come first, followed by
+parts issued on previous orders for the same equipment. Issue
 with `POST /work-orders/{wid}/parts` and return with
 `POST /work-orders/{wid}/parts/return`. Write access also requires access to
 the storeroom. Closed orders are read-only. Returns are capped by net usage
@@ -250,3 +251,18 @@ The idempotency namespace covers stock and work-order movements. An unchanged
 count with a key stores its request and original response in a
 `spares_idempotency` audit entry. Retrying it after stock changes returns the
 same response without adding a movement.
+
+
+Migration `spares_0003_where_used` links equipment and parts. Read the parts for
+an asset at `GET /equipment/{eid}/parts` or the accessible equipment for a part
+at `GET /parts/{id}/equipment`. Part detail includes the equipment list and the
+catalog supports an `equipment_id` filter. A caller with `spares.stock` can
+`PUT` or `DELETE /equipment/{eid}/parts/{part_id}` within their equipment scope.
+The optional note supports up to 500 characters. Link changes have their own
+audit entries, and equipment deletion cascades to the links.
+
+The UTF-8 exports `GET /parts.csv`, `GET /stock.csv` and `GET /movements.csv`
+require `spares.read`. They use the corresponding list filters and storeroom
+scope. The movement export omits notes, includes a local timestamp with its
+UTC offset, and returns the newest 100,000 matching rows when capped. Capped
+responses include `X-Logentra-Truncated: true`.

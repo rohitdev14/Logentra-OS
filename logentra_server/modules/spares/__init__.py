@@ -29,6 +29,11 @@ MANIFEST = ModuleManifest(
             ("GET", PREFIX + path): authenticated(READ)
             for path in (
                 "/stock",
+                "/parts.csv",
+                "/stock.csv",
+                "/movements.csv",
+                "/equipment/{eid}/parts",
+                "/parts/{id}/equipment",
                 "/movements",
                 "/settings",
                 "/units",
@@ -37,6 +42,8 @@ MANIFEST = ModuleManifest(
                 "/storerooms",
             )
         },
+        ("PUT", PREFIX + "/equipment/{eid}/parts/{part_id}"): authenticated(STOCK),
+        ("DELETE", PREFIX + "/equipment/{eid}/parts/{part_id}"): authenticated(STOCK),
         ("PUT", PREFIX + "/stock/levels"): authenticated(STOCK),
         ("POST", PREFIX + "/movements"): authenticated(STOCK),
         ("PATCH", PREFIX + "/settings"): authenticated(MANAGE, scoped=False),

@@ -20,6 +20,12 @@ Choose **New part** to add an item or **Edit** to correct an existing entry. Ent
 
 Choose **Retire** to keep an entry in the catalog with Retired status. Use the status filter to find it and choose **Reactivate** to make it active again. Use **Delete** when an entry should be removed altogether.
 
+### Link parts to equipment
+
+Open **Details** on a part and find **Used on equipment**. The list shows the equipment tag, name and link note. Supervisors can choose **Link equipment**, pick an asset and optionally add a note. Use **Edit note** or **Unlink** to maintain an existing link. Retired parts can stay linked so you can see where they were used.
+
+Use **Equipment filter** and **Apply filters** on the Parts list to see the parts linked to one asset. Equipment choices and links follow your site and area access.
+
 ### Set up units and storerooms
 
 Open **Spare parts setup** in Admin. Choose **Add unit** and enter a code, label and the number of decimal places. Choose **Add storeroom** to create a storage location and select its **Site** and **Area** when applicable. Use **Edit** to correct details, or **Deactivate** to take a unit or storeroom out of use. Their codes stay fixed.
@@ -43,11 +49,19 @@ Use **Movements** to filter by part, storeroom, kind or UTC date. Each row shows
 
 ### Issue or return parts on a work order
 
-Open the work order and choose **Parts**. Select **Add part**, choose a part and storeroom, and enter the quantity to issue. The storeroom picker shows on-hand stock. If other work orders for the same equipment used the part, it may appear among the suggestions.
+Open the work order and choose **Parts**. Select **Add part**, choose a part and storeroom, and enter the quantity to issue. The storeroom picker shows on-hand stock. Active parts linked to the equipment appear first in the suggestions, followed by parts issued on previous orders for that equipment.
 
 Choose **Return** beside a row to put stock back into its original storeroom. You can return up to the amount still issued for that part and storeroom on the order. Work orders marked **Done** accept late entries. **Closed** orders show parts in read-only mode.
 
-The **Movements** tab records each issue and return. Deleting a work order removes the link from its movements. The movements, original work-order reference and stock balances are preserved.
+Expand **Part history** on the work order to see its issues and returns with UTC time, part, storeroom, quantity, actor and note. The **Movements** tab also records each issue and return. Deleting a work order removes the link from its movements. The movements, original work-order reference and stock balances are preserved.
+
+### Export filtered lists
+
+Choose **Export CSV** on Parts, Stock or Movements. The export uses the current filters and includes the storerooms you can access. Quantities use each part's unit precision.
+
+- Parts includes the part number, name, description, category, unit, manufacturer, manufacturer part number, active status, total on hand and number of storerooms below minimum.
+- Stock includes the part number and name, storeroom code and name, site, area, unit, on-hand balance, minimum, reorder quantity and below-minimum status.
+- Movements includes the movement ID, UTC time, local time, part number, storeroom code, kind, quantity, balance after, unit, reason, reference, work-order ID and actor. Local time follows the storeroom's site or the installation time zone for a storeroom without a site. The export omits movement notes and includes up to the newest 100,000 matching rows.
 
 ### Review negative balances and integrity
 

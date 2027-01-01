@@ -3,7 +3,7 @@
 from sqlalchemy import false, BigInteger, CheckConstraint, ForeignKey, Index, Integer, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from logentra_server.models import Area, Site, User, WorkOrder
+from logentra_server.models import Area, Equipment, Site, User, WorkOrder
 
 
 class SparesBase(DeclarativeBase):
@@ -119,3 +119,18 @@ class Movement(SparesBase):
     actor: Mapped[str] = mapped_column(Text)
     user_id: Mapped[str | None] = mapped_column(ForeignKey(User.id, ondelete="SET NULL"))
     created_at: Mapped[str] = mapped_column(Text)
+
+
+class EquipmentPart(SparesBase):
+    __tablename__ = "spares_equipment_parts"
+    __table_args__ = (Index("ix_spares_equipment_parts_part_id", "part_id"),)
+
+    equipment_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(Equipment.id, ondelete="CASCADE"), primary_key=True
+    )
+    part_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(Part.id, ondelete="RESTRICT"), primary_key=True
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[str] = mapped_column(Text)

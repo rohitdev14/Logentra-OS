@@ -5,7 +5,7 @@ from typing import Any, ClassVar, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError, model_validator
 
-from . import catalog, ledger, workorders
+from . import catalog, csvexport, ledger, whereused, workorders
 from logentra_server import authz
 
 
@@ -102,6 +102,11 @@ class WorkOrderMovement(Body):
     idempotency_key: str | None = None
 
 
+class Link(Body):
+    nullable = frozenset({"note"})
+    note: str | None = None
+
+
 class Policy(Body):
     negative_stock: Literal["allow", "block"]
 
@@ -135,36 +140,45 @@ def build_router(get_db, get_principal, settings, storage):
         db.commit()
         return result
 
-    @router.get("/parts")
-    def parts(
-        q: str = "",
-        category: str = "",
-        unit: str = "",
-        active: str | None = None,
-        page: str = "",
-        page_size: str = "",
-        below_minimum: bool | None = None,
-        storeroom_id: str = "",
-        db=session,
-        identity=principal,
+    def part_filters(
+        q: str = "", category: str = "", unit: str = "", active: str | None = None,
+        below_minimum: bool | None = None, storeroom_id: str = "", equipment_id: str = "",
     ):
+        return dict(q=q.strip(), category=category.strip(), unit=unit.strip(), active=_active(active),
+                    below_minimum=below_minimum, storeroom_id=storeroom_id, equipment_id=equipment_id.strip())
+
+    @router.get("/parts")
+    def parts(page: str = "", page_size: str = "", filters=Depends(part_filters), db=session, identity=principal):
         try:
             number = int(page.strip()) if page.strip() else 1
             size = int(page_size.strip()) if page_size.strip() else 50
         except ValueError:
             raise HTTPException(400, "Page and page size must be integers") from None
-        return catalog.parts(
-            db,
-            principal=identity,
-            below_minimum=below_minimum,
-            storeroom_id=storeroom_id,
-            q=q.strip(),
-            category=category.strip(),
-            unit=unit.strip(),
-            active=_active(active),
-            page=number,
-            page_size=size,
-        )
+        return catalog.parts(db, principal=identity, page=number, page_size=size, **filters)
+
+    @router.get("/parts.csv")
+    def export_parts(filters=Depends(part_filters), db=session, identity=principal):
+        return csvexport.parts(db, principal=identity, **filters)
+
+    @router.get("/equipment/{eid}/parts")
+    def equipment_parts(eid: str, db=session, identity=principal):
+        return {"parts": whereused.parts(db, identity, eid)}
+
+    @router.put("/equipment/{eid}/parts/{part_id}")
+    def link_part(eid: str, part_id: str, body: Link, db=session, identity=principal):
+        result = whereused.put(db, identity, eid, part_id, body.note)
+        db.commit()
+        return result
+
+    @router.delete("/equipment/{eid}/parts/{part_id}")
+    def unlink_part(eid: str, part_id: str, db=session, identity=principal):
+        whereused.delete(db, identity, eid, part_id)
+        db.commit()
+        return {"ok": True}
+
+    @router.get("/parts/{id}/equipment")
+    def part_equipment(id: str, db=session, identity=principal):
+        return {"equipment": whereused.equipment(db, identity, id)}
 
     @router.post("/parts", status_code=201)
     def create_part(body: PartCreate, db=session, identity=principal):
@@ -176,6 +190,7 @@ def build_router(get_db, get_principal, settings, storage):
     def get_part(id: str, db=session, identity=principal):
         return dict(
             catalog.get_part(db, id),
+            equipment=whereused.equipment(db, identity, id),
             stock=[ledger.stock_view(*r) for r in ledger.scoped(db, identity, ledger.StockLevel, id)],
         )
 
@@ -207,18 +222,16 @@ def build_router(get_db, get_principal, settings, storage):
         db.commit()
         return result
 
+    def stock_filters(part_id: str = "", storeroom_id: str = "", q: str = "", below_minimum: bool | None = None):
+        return part_id, storeroom_id, q, below_minimum
+
     @router.get("/stock")
-    def stock(
-        part_id: str = "",
-        storeroom_id: str = "",
-        q: str = "",
-        below_minimum: bool | None = None,
-        page: int = 1,
-        page_size: int = 50,
-        db=session,
-        identity=principal,
-    ):
-        return ledger.stock(db, identity, part_id, storeroom_id, q, below_minimum, page, page_size)
+    def stock(page: int = 1, page_size: int = 50, filters=Depends(stock_filters), db=session, identity=principal):
+        return ledger.stock(db, identity, *filters, page, page_size)
+
+    @router.get("/stock.csv")
+    def export_stock(filters=Depends(stock_filters), db=session, identity=principal):
+        return csvexport.stock(db, identity, *filters)
 
     @router.put("/stock/levels")
     def levels(body: Levels, db=session, identity=principal):
@@ -232,22 +245,21 @@ def build_router(get_db, get_principal, settings, storage):
         db.commit()
         return result
 
-    @router.get("/movements")
-    def movements(
-        part_id: str = "",
-        storeroom_id: str = "",
-        kind: str = "",
-        work_order_id: str = "",
-        start: str = Query("", alias="from"),
-        to: str = "",
-        page: int = 1,
-        page_size: int = 50,
-        db=session,
-        identity=principal,
+    def movement_filters(
+        part_id: str = "", storeroom_id: str = "", kind: str = "", work_order_id: str = "",
+        start: str = Query("", alias="from"), to: str = "",
     ):
-        return ledger.history(
-            db, identity, part_id, storeroom_id, kind, start, to, page, page_size, work_order_id
-        )
+        return part_id, storeroom_id, kind, start, to, work_order_id
+
+    @router.get("/movements")
+    def movements(page: int = 1, page_size: int = 50, filters=Depends(movement_filters),
+                  db=session, identity=principal):
+        part_id, storeroom_id, kind, start, to, work_order_id = filters
+        return ledger.history(db, identity, part_id, storeroom_id, kind, start, to, page, page_size, work_order_id)
+
+    @router.get("/movements.csv")
+    def export_movements(filters=Depends(movement_filters), db=session, identity=principal):
+        return csvexport.movements(db, identity, *filters)
 
     @router.get("/settings")
     def settings_view(db=session):

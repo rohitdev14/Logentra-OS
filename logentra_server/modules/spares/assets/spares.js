@@ -88,7 +88,7 @@
       host.setAttribute("aria-label", title);
       host.showModal();
     }
-    grid.querySelector("input, select").focus();
+    grid.querySelector("input, select, textarea").focus();
     form.onsubmit = async event => {
       event.preventDefault();
       submit.disabled = true;
@@ -139,6 +139,104 @@
     return host;
   }
 
+  function equipmentChoices() {
+    return (window.Logbook.getState().equipmentIndex || []).map(item => [item.id, item.tag]);
+  }
+
+  function exportControl(filename, filters, error) {
+    const link = node("a", "Export CSV", "btn");
+    function update() {
+      const params = filters();
+      params.delete("page");
+      params.delete("page_size");
+      link.href = "/api/spares/" + filename + (params.size ? "?" + params : "");
+    }
+    update();
+    link.onclick = async event => {
+      event.preventDefault();
+      update();
+      error.textContent = "";
+      try {
+        const response = await api("GET", link.getAttribute("href").slice("/api/spares".length));
+        const url = URL.createObjectURL(await response.blob());
+        const download = node("a");
+        download.href = url;
+        download.download = filename;
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (response.headers.get("X-Logentra-Truncated") === "true") {
+          error.textContent = "The export includes the newest 100,000 matching movements.";
+        }
+      } catch (failure) {
+        error.textContent = failure.message;
+      }
+    };
+    return {link, update};
+  }
+
+  function usedOnEquipment(host, part, initial) {
+    const list = scrollArea("Linked equipment");
+    const error = node("p");
+    error.setAttribute("role", "alert");
+    const dialog = node("dialog");
+    dialog.style.maxWidth = "min(42rem, 94vw)";
+    const controls = actions([]);
+    host.append(node("h4", "Used on equipment"), controls, error, list, dialog);
+    const partId = encodeURIComponent(part.id);
+    let linked = initial;
+    const path = eid => "/equipment/" + encodeURIComponent(eid) + "/parts/" + partId;
+
+    async function reload() {
+      ({equipment: linked} = await api("GET", "/parts/" + partId + "/equipment"));
+      paint();
+      controls.querySelector("button")?.focus();
+    }
+
+    function editLink(row, trigger) {
+      const options = equipmentChoices().filter(([id]) => !linked.some(item => item.equipment_id === id));
+      editor(dialog, row ? "Edit link note" : "Link equipment", fields => {
+        const equipment = row ? null : field(fields, "equipment_id", "Equipment", {
+          choices: [["", "Choose equipment"], ...options], required: true,
+        });
+        const note = field(fields, "note", "Note", {type: "textarea", maxLength: 500, value: row?.note});
+        return () => ({equipmentId: row?.equipment_id ?? equipment.value, note: note.value});
+      }, async ({equipmentId, note}) => {
+        await api("PUT", path(equipmentId), {note});
+        await reload();
+      }, trigger);
+    }
+
+    function paint() {
+      const editable = can("stock");
+      const headers = ["Tag", "Name", "Note"];
+      if (editable) headers.push("Actions");
+      table(list, headers, linked.map(row => {
+        const cells = [row.tag, row.name, row.note];
+        if (editable) {
+          const edit = button("Edit note", () => editLink(row, edit));
+          const unlink = button("Unlink", async () => {
+            error.textContent = "";
+            unlink.disabled = true;
+            try {
+              await api("DELETE", path(row.equipment_id));
+              await reload();
+            } catch (failure) {
+              error.textContent = failure.message;
+              unlink.disabled = false;
+            }
+          });
+          cells.push(actions([edit, unlink]));
+        }
+        return cells;
+      }), "No equipment linked.");
+    }
+    if (can("stock")) {
+      const add = button("Link equipment", () => editLink(null, add));
+      controls.append(add);
+    }
+    paint();
+  }
+
   async function details(host, part, trigger) {
     const [item, recent] = await Promise.all([api("GET", "/parts/" + encodeURIComponent(part.id)),
       api("GET", "/movements?" + new URLSearchParams({part_id: part.id, page_size: 10}))]);
@@ -149,6 +247,7 @@
     table(stock, ["Storeroom", "On hand", "Minimum", "Reorder", "Flags"], item.stock.map(row =>
       [row.storeroom_code, display(row, "on_hand"), display(row, "minimum"), display(row, "reorder_quantity"), flags(row)]), "No stock yet.");
     table(history, movementColumns, recent.items.map(movementCells), "No movements yet.");
+    usedOnEquipment(host, part, item.equipment);
     close.focus();
   }
 
@@ -267,9 +366,18 @@
       }
 
       let current = 1;
-      async function load(page = 1) {
-        const params = new URLSearchParams(new FormData(filters.querySelector("form")));
+      const form = filters.querySelector("form");
+      function inventoryFilters() {
+        const params = new URLSearchParams(new FormData(form));
         if (!params.get("below_minimum")) params.delete("below_minimum");
+        return params;
+      }
+      const download = exportControl(history ? "movements.csv" : "stock.csv", inventoryFilters, message);
+      toolbar.append(download.link);
+      form.addEventListener("input", download.update);
+      async function load(page = 1) {
+        const params = inventoryFilters();
+        download.update();
         params.set("page", page);
         const data = await api("GET", (history ? "/movements?" : "/stock?") + params);
         current = page;
@@ -344,6 +452,9 @@
     const unitFilter = field(grid, "unit", "Unit filter", {choices: [["", "Any unit"]]});
     const low = field(grid, "below_minimum", "Below minimum", {choices: lowChoices});
     const activeFilter = field(grid, "active", "Status", {choices: activeChoices});
+    const equipmentFilter = field(grid, "equipment_id", "Equipment filter", {
+      choices: [["", "All equipment"], ...equipmentChoices()],
+    });
     const pager = root.querySelector("[data-pager]");
     const host = root.querySelector("[data-parts]");
     let units = [];
@@ -368,11 +479,21 @@
       finally { control.disabled = false; }
     }
 
+    function catalogFilters() {
+      const params = new URLSearchParams({q: query.value, category: category.value,
+        unit: unitFilter.value, active: activeFilter.value, equipment_id: equipmentFilter.value});
+      if (low.value) params.set("below_minimum", low.value);
+      return params;
+    }
+    const download = exportControl("parts.csv", catalogFilters, alert);
+    root.querySelector("[data-add]").append(download.link);
+    filters.addEventListener("input", download.update);
+
     async function load(page) {
       const sequence = ++version;
-      const params = new URLSearchParams({q: query.value, category: category.value,
-        unit: unitFilter.value, active: activeFilter.value, page});
-      if (low.value) params.set("below_minimum", low.value);
+      const params = catalogFilters();
+      params.set("page", page);
+      download.update();
       const data = await api("GET", "/parts?" + params);
       if (sequence !== version) return;
       if (data.total && page > data.pages) return load(data.pages);
@@ -403,7 +524,7 @@
         if (controls.length) cells.push(actions(controls));
         return cells;
       });
-      table(host, headers, rows, data.total || query.value || category.value || unitFilter.value || activeFilter.value
+      table(host, headers, rows, data.total || query.value || category.value || unitFilter.value || activeFilter.value || equipmentFilter.value || low.value
         ? "No parts match these filters." : "The parts catalog is empty.");
       pager.innerHTML = window.LogentraAdmin.pager("spares-page", data);
       for (const control of pager.querySelectorAll("button")) {
@@ -537,7 +658,10 @@
       const host = scrollArea("Parts used");
       const dialog = node("dialog");
       dialog.style.maxWidth = "min(42rem, 94vw)";
-      panel.append(status, error, controls, host, dialog);
+      const history = scrollArea("Part history");
+      const disclosure = node("details");
+      disclosure.append(node("summary", "Part history"), history);
+      panel.append(status, error, controls, host, disclosure, dialog);
       let data, parts, rooms;
 
       async function editPart(row, trigger) {
@@ -623,6 +747,9 @@
           }
           return cells;
         }), "No parts used.");
+        table(history, ["Time (UTC)", "Kind", "Part", "Storeroom", "Quantity", "Actor", "Note"],
+          data.history.map(row => [row.created_at, row.kind, row.part_number, row.storeroom_code,
+            display(row, "quantity") + " " + row.unit, row.actor, row.note]), "No issues or returns.");
       }
 
       try { await refresh(); }

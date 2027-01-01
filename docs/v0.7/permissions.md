@@ -190,18 +190,25 @@ Object policies also check linked evidence, handover leads, and ownership where 
 | POST | `/api/sites/{sid}/areas` | object | `site.manage`, `users.manage`, unscoped |
 | DELETE | `/api/sites/{sid}/areas/{aid}` | object | `site.manage`, `users.manage`, unscoped |
 | PATCH | `/api/sites/{sid}/areas/{aid}` | object | `site.manage`, `users.manage`, unscoped |
+| GET | `/api/spares/equipment/{eid}/parts` | authenticated | `spares.read`, scoped |
+| DELETE | `/api/spares/equipment/{eid}/parts/{part_id}` | authenticated | `spares.stock`, scoped |
+| PUT | `/api/spares/equipment/{eid}/parts/{part_id}` | authenticated | `spares.stock`, scoped |
 | GET | `/api/spares/integrity` | authenticated | `spares.manage`, unscoped |
 | POST | `/api/spares/integrity/rebuild` | authenticated | `spares.manage`, unscoped |
 | GET | `/api/spares/movements` | authenticated | `spares.read`, scoped |
 | POST | `/api/spares/movements` | authenticated | `spares.stock`, scoped |
+| GET | `/api/spares/movements.csv` | authenticated | `spares.read`, scoped |
 | GET | `/api/spares/parts` | authenticated | `spares.read`, scoped |
 | POST | `/api/spares/parts` | authenticated | `spares.stock`, unscoped |
+| GET | `/api/spares/parts.csv` | authenticated | `spares.read`, scoped |
 | DELETE | `/api/spares/parts/{id}` | authenticated | `spares.manage`, unscoped |
 | GET | `/api/spares/parts/{id}` | authenticated | `spares.read`, scoped |
 | PATCH | `/api/spares/parts/{id}` | authenticated | `spares.stock`, unscoped |
+| GET | `/api/spares/parts/{id}/equipment` | authenticated | `spares.read`, scoped |
 | GET | `/api/spares/settings` | authenticated | `spares.read`, scoped |
 | PATCH | `/api/spares/settings` | authenticated | `spares.manage`, unscoped |
 | GET | `/api/spares/stock` | authenticated | `spares.read`, scoped |
+| GET | `/api/spares/stock.csv` | authenticated | `spares.read`, scoped |
 | PUT | `/api/spares/stock/levels` | authenticated | `spares.stock`, scoped |
 | GET | `/api/spares/storerooms` | authenticated | `spares.read`, scoped |
 | POST | `/api/spares/storerooms` | authenticated | `spares.manage`, scoped |
